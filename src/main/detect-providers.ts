@@ -1,46 +1,18 @@
-import { execFile, execSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { app } from 'electron';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { resolveClaudeExecutable } from './providers/claude-executable';
 import type { ProviderAvailability } from './providers/types';
-
-// Packaged macOS apps inherit a minimal PATH. Resolve the full shell PATH once.
-let resolvedPath: string | undefined;
-export function getShellPath(): string {
-  if (resolvedPath !== undefined) return resolvedPath;
-  if (process.platform !== 'darwin' && process.platform !== 'linux') {
-    resolvedPath = process.env.PATH ?? '';
-    return resolvedPath;
-  }
-  try {
-    const shell = process.env.SHELL || '/bin/zsh';
-    resolvedPath = execSync(`${shell} -ilc 'echo $PATH'`, { encoding: 'utf-8', timeout: 5000 }).trim();
-  } catch {
-    resolvedPath = process.env.PATH ?? '';
-  }
-  return resolvedPath;
-}
 
 function commandExists(cmd: string): Promise<boolean> {
   return new Promise((resolve) => {
     const shell = process.platform === 'win32' ? 'where' : 'which';
-    execFile(shell, [cmd], { env: { ...process.env, PATH: getShellPath() } }, (err) => resolve(!err));
+    execFile(shell, [cmd], { env: process.env }, (err) => resolve(!err));
   });
 }
 
-function claudeCliExists(): boolean {
-  const candidates = [
-    path.join(app.getAppPath(), 'node_modules', '@anthropic-ai', 'claude-agent-sdk', 'cli.js'),
-    path.join(process.cwd(), 'node_modules', '@anthropic-ai', 'claude-agent-sdk', 'cli.js'),
-  ];
-  // Also check common global install locations
-  const globalPaths = getShellPath().split(':');
-  for (const dir of globalPaths) {
-    candidates.push(path.join(dir, 'claude'));
-  }
-  return candidates.some((p) => {
-    try { return fs.existsSync(p); } catch { return false; }
-  });
+/** Claude executable for the SDK: bundled files when running from source, else `claude` on PATH. */
+export function claudeExecutable(): string | undefined {
+  return resolveClaudeExecutable({ roots: [app.getAppPath(), process.cwd()] });
 }
 
 export async function detectProviders(): Promise<ProviderAvailability[]> {
@@ -54,7 +26,7 @@ export async function detectProviders(): Promise<ProviderAvailability[]> {
     {
       id: 'claude',
       displayName: 'Claude',
-      available: claudeCliExists(),
+      available: claudeExecutable() !== undefined,
       installUrl: 'https://docs.anthropic.com/en/docs/claude-code/overview',
       description: 'Anthropic Claude Code with full MCP support, tool use, and multi-turn conversations.',
     },

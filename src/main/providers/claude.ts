@@ -3,10 +3,9 @@ import type {
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import { createSdkMcpServer, listSessions, query, tool } from "@anthropic-ai/claude-agent-sdk";
-import { app } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getShellPath } from '../detect-providers';
+import { claudeExecutable } from '../detect-providers';
 import { createMcpContext, tools } from '../tool-handlers';
 import { scanProjectTree } from '../utils';
 import type { AIProvider, MessageCallback, StartSessionOpts } from './types';
@@ -42,42 +41,6 @@ export function createProjectMcpServer(opts: ProjectMcpOptions) {
       );
     }),
   });
-}
-
-/**
- * Resolve the path to the Claude CLI executable.
- * @returns The path to the Claude CLI executable.
- */
-function resolveClaudeCliPath(): string {
-  const candidates = [
-    path.join(
-      app.getAppPath(),
-      "node_modules",
-      "@anthropic-ai",
-      "claude-agent-sdk",
-      "cli.js",
-    ),
-    path.join(
-      process.cwd(),
-      "node_modules",
-      "@anthropic-ai",
-      "claude-agent-sdk",
-      "cli.js",
-    ),
-    path.join(
-      __dirname,
-      "..",
-      "..",
-      "node_modules",
-      "@anthropic-ai",
-      "claude-agent-sdk",
-      "cli.js",
-    ),
-  ];
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  return candidates[0];
 }
 
 class MessageQueue {
@@ -290,7 +253,7 @@ export interface ClaudeConfig {
 const sessions = new Map<string, ClaudeSession>();
 
 function buildEnv(cfg: ClaudeConfig): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...process.env, PATH: getShellPath() };
+  const env: Record<string, string | undefined> = { ...process.env };
   if (cfg.authMode === "vertex") {
     env.CLAUDE_CODE_USE_VERTEX = "1";
     env.ANTHROPIC_VERTEX_PROJECT_ID = cfg.vertexProjectId;
@@ -352,7 +315,7 @@ export function createClaudeProvider(
           agents: agents as never,
           settingSources: ["project"] as never,
           allowDangerouslySkipPermissions: true,
-          pathToClaudeCodeExecutable: resolveClaudeCliPath(),
+          pathToClaudeCodeExecutable: claudeExecutable(),
           stderr: (data: string) => {
             console.error(`[claude:${opts.key}:stderr]`, data);
           },
