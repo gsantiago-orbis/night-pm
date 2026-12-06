@@ -1,47 +1,44 @@
-import { useState, useEffect } from 'react';
 import { X, CalendarBlank } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '../../store';
 import { CalendarView } from './CalendarView';
+import { useAsyncData } from '../../hooks/useAsyncData';
 import type { CalendarEvent, OpenFile } from '../../types';
 
 interface Props {
   onClose: () => void;
 }
 
+const NO_EVENTS: CalendarEvent[] = [];
+
+async function scanCalendars(dir: string): Promise<CalendarEvent[]> {
+  const all: CalendarEvent[] = [];
+  try {
+    const entries = await window.appAPI.fs.readDir(dir);
+    for (const entry of entries) {
+      if (entry.isFile && entry.name === 'calendar.json') {
+        try {
+          const raw = await window.appAPI.fs.readFile(entry.path);
+          const events: CalendarEvent[] = JSON.parse(raw);
+          const projectName = dir.split('/').pop() || 'Unknown';
+          for (const evt of events) {
+            all.push({ ...evt, title: `[${projectName}] ${evt.title}` });
+          }
+        } catch { /* skip malformed */ }
+      }
+      if (entry.isDirectory && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
+        const sub = await scanCalendars(entry.path);
+        all.push(...sub);
+      }
+    }
+  } catch { /* skip unreadable */ }
+  return all;
+}
+
 export function AllCalendarsView({ onClose }: Props) {
   const rootPath = useAppStore((s) => s.rootPath);
-  const [mergedEvents, setMergedEvents] = useState<CalendarEvent[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (!rootPath) { setLoading(false); return; }
-    scanCalendars(rootPath).then((evts) => { setMergedEvents(evts); setLoading(false); });
-  }, [rootPath]);
-
-  async function scanCalendars(dir: string): Promise<CalendarEvent[]> {
-    const all: CalendarEvent[] = [];
-    try {
-      const entries = await window.appAPI.fs.readDir(dir);
-      for (const entry of entries) {
-        if (entry.isFile && entry.name === 'calendar.json') {
-          try {
-            const raw = await window.appAPI.fs.readFile(entry.path);
-            const events: CalendarEvent[] = JSON.parse(raw);
-            const projectName = dir.split('/').pop() || 'Unknown';
-            for (const evt of events) {
-              all.push({ ...evt, title: `[${projectName}] ${evt.title}` });
-            }
-          } catch { /* skip malformed */ }
-        }
-        if (entry.isDirectory && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
-          const sub = await scanCalendars(entry.path);
-          all.push(...sub);
-        }
-      }
-    } catch { /* skip unreadable */ }
-    return all;
-  }
+  const { data, loading } = useAsyncData(rootPath, scanCalendars);
+  const mergedEvents = data ?? NO_EVENTS;
 
   const dummyFile: OpenFile = { path: '__all_calendars__', name: 'All Calendars', content: '[]' };
 

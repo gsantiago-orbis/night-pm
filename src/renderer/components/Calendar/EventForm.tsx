@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { format, addDays } from 'date-fns';
+import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -16,18 +16,18 @@ interface EventFormProps {
   onCancel: () => void;
 }
 
-export function EventForm({ event, defaultDate, onSave, onDelete, onCancel }: EventFormProps) {
-  const defaultStart = event?.start
-    ? event.start.substring(0, 16)
-    : defaultDate ? format(defaultDate, "yyyy-MM-dd'T'HH:mm") : format(new Date(), "yyyy-MM-dd'T'HH:mm");
-  const defaultEnd = event?.end
-    ? event.end.substring(0, 16)
-    : defaultDate ? format(addDays(defaultDate || new Date(), 0), "yyyy-MM-dd'T'HH:mm") : format(new Date(), "yyyy-MM-dd'T'HH:mm");
+const DATETIME_LOCAL = "yyyy-MM-dd'T'HH:mm";
 
+/** Initial value for a datetime-local input: the event's own time, else the picked day, else now. */
+function initialDateTime(eventTime: string | undefined, defaultDate: Date | null | undefined) {
+  return eventTime ? eventTime.substring(0, 16) : format(defaultDate ?? new Date(), DATETIME_LOCAL);
+}
+
+export function EventForm({ event, defaultDate, onSave, onDelete, onCancel }: EventFormProps) {
   const [title, setTitle] = useState(event?.title ?? '');
   const [description, setDescription] = useState(event?.description ?? '');
-  const [start, setStart] = useState(defaultStart);
-  const [end, setEnd] = useState(defaultEnd);
+  const [start, setStart] = useState(() => initialDateTime(event?.start, defaultDate));
+  const [end, setEnd] = useState(() => initialDateTime(event?.end, defaultDate));
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
   const [isRecurring, setIsRecurring] = useState(!!event?.recurrence);
   const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>(event?.recurrence?.frequency || 'weekly');

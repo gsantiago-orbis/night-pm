@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { Plus, Funnel } from '@phosphor-icons/react';
 import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
@@ -10,29 +10,21 @@ import { TodoItem } from './TodoItem';
 import { TodoForm } from './TodoForm';
 import { useChildProjectData } from '../../hooks/useChildProjectData';
 import { ChildrenToggleButton, ChildrenLegend } from '../ui/ChildrenToggleBar';
+import { useJsonList } from '../../hooks/useJsonFile';
 
 interface TodosViewProps { file: OpenFile; }
 type StatusFilter = 'all' | 'created' | 'blocked' | 'done';
 
 export function TodosView({ file }: TodosViewProps) {
-  const [todos, setTodos] = useState<Todo[]>([]);
+  const [todos, saveTodos] = useJsonList<Todo>(file);
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [showForm, setShowForm] = useState(false);
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
 
   const {
-    showChildren, toggleChildren, children: childProjects,
+    showChildren, toggleChildren, childProjects,
     loaded: childrenLoaded, childDisplayItems, toggleChildVisibility, hasProject,
   } = useChildProjectData<Todo>(file.path, 'todos.json');
-
-  useEffect(() => {
-    try { setTodos(JSON.parse(file.content || '[]')); } catch { setTodos([]); }
-  }, [file.content]);
-
-  const saveTodos = useCallback(async (newTodos: Todo[]) => {
-    setTodos(newTodos);
-    await window.appAPI.fs.writeFile(file.path, JSON.stringify(newTodos, null, 2));
-  }, [file.path]);
 
   function handleAdd(data: Omit<Todo, 'id' | 'createdOn' | 'updatedOn'>) {
     const now = new Date().toISOString();
@@ -68,7 +60,7 @@ export function TodosView({ file }: TodosViewProps) {
           </Button>
         </div>
       </div>
-      <ChildrenLegend showChildren={showChildren} children={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
+      <ChildrenLegend showChildren={showChildren} projects={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
       <div className="flex gap-1 mb-4">
         {(['all', 'created', 'blocked', 'done'] as const).map((s) => (
           <Badge key={s} variant={filter === s ? 'default' : 'secondary'} className={cn('cursor-pointer gap-1.5', filter === s && 'bg-primary')} onClick={() => setFilter(s)}>

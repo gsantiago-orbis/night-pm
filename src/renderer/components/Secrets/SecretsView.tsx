@@ -1,25 +1,17 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { Plus, Lock, Trash } from '@phosphor-icons/react';
 import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { OpenFile, Secret } from '../../types';
+import { useJsonList } from '../../hooks/useJsonFile';
 
 interface Props { file: OpenFile; }
 
 export function SecretsView({ file }: Props) {
-  const [secrets, setSecrets] = useState<Secret[]>([]);
+  const [secrets, saveSecrets] = useJsonList<Secret>(file);
   const [showForm, setShowForm] = useState(false);
-
-  useEffect(() => {
-    try { setSecrets(JSON.parse(file.content || '[]')); } catch { setSecrets([]); }
-  }, [file.content]);
-
-  const saveSecrets = useCallback(async (updated: Secret[]) => {
-    setSecrets(updated);
-    await window.appAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
-  }, [file.path]);
 
   function handleAdd(text: string) {
     saveSecrets([...secrets, { id: uuidv4(), text, createdOn: new Date().toISOString() }]);

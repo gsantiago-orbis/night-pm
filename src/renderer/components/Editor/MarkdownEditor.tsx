@@ -118,7 +118,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
         editor.commands.setContent(file.content, { contentType: 'markdown' });
       }
     }
-  }, [file.path, file.content]);
+  }, [editor, file.path, file.content]);
 
   useEffect(() => { return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current); }; }, []);
 

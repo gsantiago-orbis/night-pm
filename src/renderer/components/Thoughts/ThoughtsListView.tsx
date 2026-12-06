@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Lightning } from '@phosphor-icons/react';
 import { format, parseISO } from 'date-fns';
 import { Card, CardContent } from '@/components/ui/card';
@@ -7,6 +7,7 @@ import type { OpenFile, Thought } from '../../types';
 import { logoUrl } from '../../assets';
 import { useChildProjectData } from '../../hooks/useChildProjectData';
 import { ChildrenToggleButton, ChildrenLegend } from '../ui/ChildrenToggleBar';
+import { useJsonList } from '../../hooks/useJsonFile';
 
 interface ThoughtsListViewProps { file: OpenFile; }
 
@@ -16,16 +17,12 @@ interface DisplayThought extends Thought {
 }
 
 export function ThoughtsListView({ file }: ThoughtsListViewProps) {
-  const [thoughts, setThoughts] = useState<Thought[]>([]);
+  const [thoughts] = useJsonList<Thought>(file);
 
   const {
-    showChildren, toggleChildren, children: childProjects,
+    showChildren, toggleChildren, childProjects,
     loaded: childrenLoaded, childDisplayItems, toggleChildVisibility, hasProject,
   } = useChildProjectData<Thought>(file.path, 'thoughts.json');
-
-  useEffect(() => {
-    try { setThoughts(JSON.parse(file.content || '[]')); } catch { setThoughts([]); }
-  }, [file.content]);
 
   const allThoughts: DisplayThought[] = useMemo(() => [
     ...thoughts,
@@ -44,7 +41,7 @@ export function ThoughtsListView({ file }: ThoughtsListViewProps) {
         </div>
         <ChildrenToggleButton showChildren={showChildren} onToggle={toggleChildren} hasProject={hasProject} />
       </div>
-      <ChildrenLegend showChildren={showChildren} children={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
+      <ChildrenLegend showChildren={showChildren} projects={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
       <p className="text-xs text-muted-foreground mb-4">
         Press <kbd className="px-1.5 py-0.5 bg-secondary rounded text-[10px]">Shift+Cmd+Y</kbd> to add a thought from anywhere.
       </p>

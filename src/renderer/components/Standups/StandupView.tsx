@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Megaphone, Trash, CheckCircle, Circle, Warning, CalendarBlank, CaretDown, CaretRight } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import type { OpenFile, Standup } from '../../types';
 import { useChildProjectData } from '../../hooks/useChildProjectData';
 import { ChildrenToggleButton, ChildrenLegend } from '../ui/ChildrenToggleBar';
+import { useJsonList } from '../../hooks/useJsonFile';
 
 interface Props { file: OpenFile; }
 
@@ -15,22 +16,13 @@ interface DisplayStandup extends Standup {
 }
 
 export function StandupView({ file }: Props) {
-  const [standups, setStandups] = useState<Standup[]>([]);
+  const [standups, saveStandups] = useJsonList<Standup>(file);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const {
-    showChildren, toggleChildren, children: childProjects,
+    showChildren, toggleChildren, childProjects,
     loaded: childrenLoaded, childDisplayItems, toggleChildVisibility, hasProject,
   } = useChildProjectData<Standup>(file.path, 'standup.json');
-
-  useEffect(() => {
-    try { setStandups(JSON.parse(file.content || '[]')); } catch { setStandups([]); }
-  }, [file.content]);
-
-  const saveStandups = useCallback(async (updated: Standup[]) => {
-    setStandups(updated);
-    await window.appAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
-  }, [file.path]);
 
   const allStandups: DisplayStandup[] = useMemo(() => [
     ...standups,
@@ -70,7 +62,7 @@ export function StandupView({ file }: Props) {
           </p>
         </div>
       </div>
-      <ChildrenLegend showChildren={showChildren} children={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
+      <ChildrenLegend showChildren={showChildren} projects={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
 
       {sorted.length === 0 ? (
         <div className="text-sm text-muted-foreground text-center py-8">

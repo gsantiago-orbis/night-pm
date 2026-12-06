@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { CaretLeft, CaretRight, Plus } from '@phosphor-icons/react';
 import {
   format, startOfMonth, endOfMonth, startOfWeek, endOfWeek,
@@ -15,6 +15,7 @@ import type { OpenFile, CalendarEvent } from '../../types';
 import { EventForm } from './EventForm';
 import { useChildProjectData } from '../../hooks/useChildProjectData';
 import { ChildrenToggleButton, ChildrenLegend } from '../ui/ChildrenToggleBar';
+import { useJsonList } from '../../hooks/useJsonFile';
 
 type ViewMode = 'month' | 'week' | 'day';
 
@@ -67,20 +68,16 @@ function expandRecurring(events: CalendarEvent[], rangeStart: Date, rangeEnd: Da
 }
 
 export function CalendarView({ file, extraEvents, projectLabel }: CalendarViewProps) {
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [events, saveEvents] = useJsonList<CalendarEvent>(file);
   const [viewMode, setViewMode] = useState<ViewMode>('month');
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [showForm, setShowForm] = useState(false);
   const {
-    showChildren, toggleChildren, children: childCalendars,
+    showChildren, toggleChildren, childProjects,
     loaded: childrenLoaded, childDisplayItems, toggleChildVisibility, hasProject,
   } = useChildProjectData<CalendarEvent>(file.path, 'calendar.json');
-
-  useEffect(() => {
-    try { setEvents(JSON.parse(file.content || '[]')); } catch { setEvents([]); }
-  }, [file.content]);
 
   const childDisplayEvents: DisplayCalendarEvent[] = useMemo(
     () => childDisplayItems.map((d) => ({ ...d.item, _color: d._color, _projectName: d._projectName })),
@@ -91,11 +88,6 @@ export function CalendarView({ file, extraEvents, projectLabel }: CalendarViewPr
     () => [...events, ...(extraEvents || []), ...childDisplayEvents],
     [events, extraEvents, childDisplayEvents],
   );
-
-  const saveEvents = useCallback(async (newEvents: CalendarEvent[]) => {
-    setEvents(newEvents);
-    await window.appAPI.fs.writeFile(file.path, JSON.stringify(newEvents, null, 2));
-  }, [file.path]);
 
   function handleAddEvent(data: Omit<CalendarEvent, 'id' | 'createdOn'>) {
     saveEvents([...events, { ...data, id: uuidv4(), createdOn: new Date().toISOString() }]);
@@ -163,7 +155,7 @@ export function CalendarView({ file, extraEvents, projectLabel }: CalendarViewPr
         </div>
       </div>
       {projectLabel && <p className="text-xs text-muted-foreground mb-2">{projectLabel}</p>}
-      <ChildrenLegend showChildren={showChildren} children={childCalendars} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
+      <ChildrenLegend showChildren={showChildren} projects={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
 
       {viewMode === 'month' && <MonthGrid currentDate={currentDate} events={allRawEvents} selectedDate={selectedDate} onSelectDate={(d) => { setSelectedDate(d); if (!readOnly) { setEditingEvent(null); setShowForm(true); } }} onEditEvent={(e) => { if (!readOnly && !(e as DisplayCalendarEvent)._projectName) { setEditingEvent(e); setShowForm(true); } }} />}
       {viewMode === 'week' && <WeekGrid currentDate={currentDate} events={allRawEvents} onSelectDate={(d) => { setSelectedDate(d); if (!readOnly) { setEditingEvent(null); setShowForm(true); } }} onEditEvent={(e) => { if (!readOnly && !(e as DisplayCalendarEvent)._projectName) { setEditingEvent(e); setShowForm(true); } }} />}
@@ -186,18 +178,31 @@ export function CalendarView({ file, extraEvents, projectLabel }: CalendarViewPr
   );
 }
 
+/** The weeks shown for the month containing `date`, padded to whole weeks. */
+function getMonthGrid(date: Date) {
+  const calStart = startOfWeek(startOfMonth(date));
+  const calEnd = endOfWeek(endOfMonth(date));
+  const days: Date[] = [];
+  for (let d = calStart; d <= calEnd; d = addDays(d, 1)) days.push(d);
+  const weeks: Date[][] = [];
+  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  return { calStart, calEnd, weeks };
+}
+
+/** The seven days of the week containing `date`. */
+function getWeekGrid(date: Date) {
+  const ws = startOfWeek(date);
+  const we = endOfWeek(date);
+  const weekDays: Date[] = [];
+  for (let d = ws; d <= we; d = addDays(d, 1)) weekDays.push(d);
+  return { ws, we, weekDays };
+}
+
 function MonthGrid({ currentDate, events, selectedDate, onSelectDate, onEditEvent }: {
   currentDate: Date; events: DisplayCalendarEvent[]; selectedDate: Date | null;
   onSelectDate: (d: Date) => void; onEditEvent: (e: DisplayCalendarEvent) => void;
 }) {
-  const monthStart = startOfMonth(currentDate);
-  const calStart = startOfWeek(monthStart);
-  const calEnd = endOfWeek(endOfMonth(monthStart));
-  const days: Date[] = [];
-  let d = calStart;
-  while (d <= calEnd) { days.push(d); d = addDays(d, 1); }
-  const weeks: Date[][] = [];
-  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  const { calStart, calEnd, weeks } = useMemo(() => getMonthGrid(currentDate), [currentDate]);
 
   const expanded = useMemo(() => expandRecurring(events, calStart, calEnd), [events, calStart, calEnd]);
   const getEventsForDay = (day: Date) => expanded.filter((e) => isSameDay(parseISO(e.start), day));
@@ -383,11 +388,7 @@ function WeekGrid({ currentDate, events, onSelectDate, onEditEvent }: {
   currentDate: Date; events: DisplayCalendarEvent[];
   onSelectDate: (d: Date) => void; onEditEvent: (e: DisplayCalendarEvent) => void;
 }) {
-  const ws = startOfWeek(currentDate);
-  const we = endOfWeek(currentDate);
-  const weekDays: Date[] = [];
-  let d = ws;
-  while (d <= we) { weekDays.push(d); d = addDays(d, 1); }
+  const { ws, we, weekDays } = useMemo(() => getWeekGrid(currentDate), [currentDate]);
 
   const expanded = useMemo(() => expandRecurring(events, ws, we), [events, ws, we]);
 

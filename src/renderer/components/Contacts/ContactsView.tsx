@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { Plus, MagnifyingGlass } from '@phosphor-icons/react';
 import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
@@ -9,28 +9,20 @@ import { ContactCard } from './ContactCard';
 import { ContactForm } from './ContactForm';
 import { useChildProjectData } from '../../hooks/useChildProjectData';
 import { ChildrenToggleButton, ChildrenLegend } from '../ui/ChildrenToggleBar';
+import { useJsonList } from '../../hooks/useJsonFile';
 
 interface ContactsViewProps { file: OpenFile; }
 
 export function ContactsView({ file }: ContactsViewProps) {
-  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [contacts, saveContacts] = useJsonList<Contact>(file);
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
 
   const {
-    showChildren, toggleChildren, children: childProjects,
+    showChildren, toggleChildren, childProjects,
     loaded: childrenLoaded, childDisplayItems, toggleChildVisibility, hasProject,
   } = useChildProjectData<Contact>(file.path, 'contacts.json');
-
-  useEffect(() => {
-    try { setContacts(JSON.parse(file.content || '[]')); } catch { setContacts([]); }
-  }, [file.content]);
-
-  const saveContacts = useCallback(async (c: Contact[]) => {
-    setContacts(c);
-    await window.appAPI.fs.writeFile(file.path, JSON.stringify(c, null, 2));
-  }, [file.path]);
 
   function handleAdd(data: Omit<Contact, 'id'>) { saveContacts([...contacts, { ...data, id: uuidv4() }]); setShowForm(false); }
   function handleUpdate(data: Omit<Contact, 'id'>) {
@@ -57,7 +49,7 @@ export function ContactsView({ file }: ContactsViewProps) {
           </Button>
         </div>
       </div>
-      <ChildrenLegend showChildren={showChildren} children={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
+      <ChildrenLegend showChildren={showChildren} projects={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
       <div className="relative mb-4">
         <MagnifyingGlass size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." className="pl-8" />

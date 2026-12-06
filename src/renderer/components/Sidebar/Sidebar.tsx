@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { FolderOpen, Plus, ArrowsClockwise, GearSix, Crosshair, Terminal, CalendarBlank, CheckSquare, Sun, Moon } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,9 +26,26 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
   const [showNewProject, setShowNewProject] = useState(false);
   const { theme, toggleTheme } = useTheme();
 
+  // Re-reads the tree for `dirPath`, or for the current root when called without one.
+  const refreshTree = useCallback(
+    async (dirPath?: string) => {
+      const target = dirPath || useAppStore.getState().rootPath;
+      if (!target) return;
+      try {
+        const entries = await window.appAPI.fs.readDir(target);
+        setFileTree(entries);
+      } catch (err) {
+        console.error('Failed to read directory:', err);
+      }
+    },
+    [setFileTree],
+  );
+
+  // Restore the last session once on mount. The root is read from the store when the
+  // settings arrive, so a root opened in the meantime is not overwritten.
   useEffect(() => {
     window.appAPI.settings.get().then((settings) => {
-      if (settings.lastProjectPath && !rootPath) {
+      if (settings.lastProjectPath && !useAppStore.getState().rootPath) {
         setRootPath(settings.lastProjectPath);
         refreshTree(settings.lastProjectPath);
       }
@@ -37,7 +54,7 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
         window.appAPI.app.setActiveProject(settings.selectedProjectPath);
       }
     });
-  }, []);
+  }, [setRootPath, setSelectedProject, refreshTree]);
 
   useEffect(() => {
     if (!rootPath) return;
@@ -49,7 +66,7 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
       window.appAPI.fs.unwatchDir(rootPath);
       cleanup();
     };
-  }, [rootPath]);
+  }, [rootPath, refreshTree]);
 
   // Sync store when active project changes from main (e.g. via MCP project_set_active)
   useEffect(() => {
@@ -57,7 +74,7 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
       setSelectedProject(projectPath);
     });
     return unsubscribe;
-  }, []);
+  }, [setSelectedProject]);
 
   async function handleOpenDirectory() {
     const dirPath = await window.appAPI.dialog.openDirectory();
@@ -65,17 +82,6 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
       setRootPath(dirPath);
       await window.appAPI.settings.set({ lastProjectPath: dirPath });
       await refreshTree(dirPath);
-    }
-  }
-
-  async function refreshTree(dirPath?: string) {
-    const target = dirPath || rootPath;
-    if (!target) return;
-    try {
-      const entries = await window.appAPI.fs.readDir(target);
-      setFileTree(entries);
-    } catch (err) {
-      console.error('Failed to read directory:', err);
     }
   }
 

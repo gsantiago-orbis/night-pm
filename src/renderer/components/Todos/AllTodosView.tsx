@@ -1,10 +1,12 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { X, CheckSquare, Funnel, Eye, EyeSlash } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '../../store';
 import { TodoItem } from './TodoItem';
+import { useAsyncData } from '../../hooks/useAsyncData';
+import { useToggledNames } from '../../hooks/useToggledNames';
 import type { Todo } from '../../types';
 import { BRAND } from '../../../brand';
 
@@ -27,78 +29,74 @@ interface ProjectTodos {
 
 type StatusFilter = 'all' | 'created' | 'blocked' | 'done';
 
-export function AllTodosView({ onClose }: Props) {
-  const rootPath = useAppStore((s) => s.rootPath);
-  const [projects, setProjects] = useState<ProjectTodos[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<StatusFilter>('all');
+const NO_PROJECTS: ProjectTodos[] = [];
 
-  useEffect(() => {
-    if (!rootPath) { setLoading(false); return; }
-    scanAllTodos(rootPath).then((p) => { setProjects(p); setLoading(false); });
-  }, [rootPath]);
+async function scanAllTodos(dir: string): Promise<ProjectTodos[]> {
+  const results: ProjectTodos[] = [];
+  let colorIdx = 0;
 
-  async function scanAllTodos(dir: string): Promise<ProjectTodos[]> {
-    const results: ProjectTodos[] = [];
-    let colorIdx = 0;
+  async function recurse(d: string): Promise<void> {
+    let entries: Awaited<ReturnType<typeof window.appAPI.fs.readDir>>;
+    try {
+      entries = await window.appAPI.fs.readDir(d);
+    } catch { return; }
 
-    async function recurse(d: string): Promise<void> {
-      let entries: Awaited<ReturnType<typeof window.appAPI.fs.readDir>>;
-      try {
-        entries = await window.appAPI.fs.readDir(d);
-      } catch { return; }
+    let isProject = false;
+    let projectName = d.split('/').pop() || 'Unknown';
 
-      let isProject = false;
-      let projectName = d.split('/').pop() || 'Unknown';
+    for (const entry of entries) {
+      if (entry.isFile && entry.name === BRAND.projectFile) {
+        isProject = true;
+        try {
+          const raw = await window.appAPI.fs.readFile(entry.path);
+          const data = JSON.parse(raw);
+          if (data.name) projectName = data.name;
+        } catch { /* use folder name */ }
+      }
+    }
 
+    if (isProject) {
       for (const entry of entries) {
-        if (entry.isFile && entry.name === BRAND.projectFile) {
-          isProject = true;
+        if (entry.isFile && entry.name === 'todos.json') {
           try {
             const raw = await window.appAPI.fs.readFile(entry.path);
-            const data = JSON.parse(raw);
-            if (data.name) projectName = data.name;
-          } catch { /* use folder name */ }
-        }
-      }
-
-      if (isProject) {
-        for (const entry of entries) {
-          if (entry.isFile && entry.name === 'todos.json') {
-            try {
-              const raw = await window.appAPI.fs.readFile(entry.path);
-              const todos: Todo[] = JSON.parse(raw);
-              if (todos.length > 0) {
-                results.push({
-                  name: projectName,
-                  path: d,
-                  color: PROJECT_COLORS[colorIdx % PROJECT_COLORS.length],
-                  todos,
-                  visible: true,
-                });
-                colorIdx++;
-              }
-            } catch { /* skip malformed */ }
-          }
-        }
-      }
-
-      for (const entry of entries) {
-        if (entry.isDirectory && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
-          await recurse(entry.path);
+            const todos: Todo[] = JSON.parse(raw);
+            if (todos.length > 0) {
+              results.push({
+                name: projectName,
+                path: d,
+                color: PROJECT_COLORS[colorIdx % PROJECT_COLORS.length],
+                todos,
+                visible: true,
+              });
+              colorIdx++;
+            }
+          } catch { /* skip malformed */ }
         }
       }
     }
 
-    await recurse(dir);
-    return results;
+    for (const entry of entries) {
+      if (entry.isDirectory && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
+        await recurse(entry.path);
+      }
+    }
   }
 
-  function toggleProject(name: string) {
-    setProjects((prev) =>
-      prev.map((p) => p.name === name ? { ...p, visible: !p.visible } : p),
-    );
-  }
+  await recurse(dir);
+  return results;
+}
+
+export function AllTodosView({ onClose }: Props) {
+  const rootPath = useAppStore((s) => s.rootPath);
+  const { data: scanned, loading } = useAsyncData(rootPath, scanAllTodos);
+  const [hiddenNames, toggleProject] = useToggledNames(rootPath);
+  const [filter, setFilter] = useState<StatusFilter>('all');
+
+  const projects = useMemo(
+    () => (scanned ?? NO_PROJECTS).map((p) => ({ ...p, visible: !hiddenNames.has(p.name) })),
+    [scanned, hiddenNames],
+  );
 
   const allTodos = useMemo(() =>
     projects

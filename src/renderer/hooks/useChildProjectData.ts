@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
+import { useAsyncData } from './useAsyncData';
+import { useToggledNames } from './useToggledNames';
 import { BRAND } from '../../brand';
 
 const CHILD_COLORS = [
@@ -78,52 +80,61 @@ async function scanChildProjectFile<T>(projectDir: string, filename: string): Pr
   return results;
 }
 
+interface ScanRequest {
+  projectDir: string;
+  filename: string;
+}
+
+const scanChildProjects = ({ projectDir, filename }: ScanRequest) =>
+  scanChildProjectFile<unknown>(projectDir, filename);
+
+const NO_PROJECTS: ChildProject<unknown>[] = [];
+
 export function useChildProjectData<T>(filePath: string, filename: string) {
   const [showChildren, setShowChildren] = useState(false);
-  const [children, setChildren] = useState<ChildProject<T>[]>([]);
-  const [loaded, setLoaded] = useState(false);
 
   const projectDir = filePath.endsWith(`/${filename}`)
     ? filePath.slice(0, -(filename.length + 1))
     : null;
 
-  useEffect(() => {
-    if (!showChildren || !projectDir || loaded) return;
-    scanChildProjectFile<T>(projectDir, filename).then((cals) => {
-      setChildren(cals);
-      setLoaded(true);
-    });
-  }, [showChildren, projectDir, loaded, filename]);
+  // Identifies the scan. A different file path gives a new request, which discards the
+  // previous result and the hidden-project choices below.
+  const request = useMemo<ScanRequest | null>(
+    () => (projectDir ? { projectDir, filename } : null),
+    [projectDir, filename],
+  );
 
-  useEffect(() => {
-    setLoaded(false);
-    setChildren([]);
-  }, [filePath]);
+  const { data: scanned, loading } = useAsyncData(request, scanChildProjects, showChildren);
+
+  const [hiddenNames, toggleChildVisibility] = useToggledNames(request);
+
+  const childProjects = useMemo(
+    () =>
+      ((scanned ?? NO_PROJECTS) as ChildProject<T>[]).map((c) => ({
+        ...c,
+        visible: !hiddenNames.has(c.name),
+      })),
+    [scanned, hiddenNames],
+  );
 
   const toggleChildren = useCallback(() => {
     setShowChildren((v) => !v);
   }, []);
 
-  const toggleChildVisibility = useCallback((name: string) => {
-    setChildren((prev) =>
-      prev.map((c) => c.name === name ? { ...c, visible: !c.visible } : c),
-    );
-  }, []);
-
   const childDisplayItems: DisplayItem<T>[] = useMemo(() => {
     if (!showChildren) return [];
-    return children
+    return childProjects
       .filter((c) => c.visible)
       .flatMap((c) =>
         c.items.map((item) => ({ item, _color: c.color, _projectName: c.name })),
       );
-  }, [showChildren, children]);
+  }, [showChildren, childProjects]);
 
   return {
     showChildren,
     toggleChildren,
-    children,
-    loaded,
+    childProjects,
+    loaded: scanned !== undefined && !loading,
     childDisplayItems,
     toggleChildVisibility,
     hasProject: !!projectDir,

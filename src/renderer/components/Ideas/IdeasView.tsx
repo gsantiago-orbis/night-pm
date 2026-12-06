@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Plus, Lightbulb, Tag, Trash } from '@phosphor-icons/react';
 import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import type { OpenFile, Idea } from '../../types';
 import { useChildProjectData } from '../../hooks/useChildProjectData';
 import { ChildrenToggleButton, ChildrenLegend } from '../ui/ChildrenToggleBar';
+import { useJsonList } from '../../hooks/useJsonFile';
 
 interface Props { file: OpenFile; }
 
@@ -20,23 +21,14 @@ interface DisplayIdea extends Idea {
 }
 
 export function IdeasView({ file }: Props) {
-  const [ideas, setIdeas] = useState<Idea[]>([]);
+  const [ideas, saveIdeas] = useJsonList<Idea>(file);
   const [showForm, setShowForm] = useState(false);
   const [editingIdea, setEditingIdea] = useState<Idea | null>(null);
 
   const {
-    showChildren, toggleChildren, children: childProjects,
+    showChildren, toggleChildren, childProjects,
     loaded: childrenLoaded, childDisplayItems, toggleChildVisibility, hasProject,
   } = useChildProjectData<Idea>(file.path, 'ideas.json');
-
-  useEffect(() => {
-    try { setIdeas(JSON.parse(file.content || '[]')); } catch { setIdeas([]); }
-  }, [file.content]);
-
-  const saveIdeas = useCallback(async (updated: Idea[]) => {
-    setIdeas(updated);
-    await window.appAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
-  }, [file.path]);
 
   function handleSave(title: string, description: string, tags: string[]) {
     if (editingIdea) {
@@ -73,7 +65,7 @@ export function IdeasView({ file }: Props) {
           </Button>
         </div>
       </div>
-      <ChildrenLegend showChildren={showChildren} children={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
+      <ChildrenLegend showChildren={showChildren} projects={childProjects} loaded={childrenLoaded} onToggleChild={toggleChildVisibility} />
 
       {allIdeas.length === 0 ? (
         <div className="text-sm text-muted-foreground text-center py-8">No ideas yet — capture your half-baked thoughts here.</div>

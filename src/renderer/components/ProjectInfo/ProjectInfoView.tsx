@@ -1,30 +1,38 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import type { OpenFile, ProjectInfo } from '../../types';
+import { useFileState } from '../../hooks/useJsonFile';
 
 interface Props { file: OpenFile; }
 
+const EMPTY_INFO: ProjectInfo = { name: '', description: '', whoAmI: '', created: '', tags: [] };
+
+function parseProjectInfo(content: string | undefined): ProjectInfo {
+  try {
+    const parsed = JSON.parse(content || '{}');
+    return {
+      name: parsed.name || '',
+      description: parsed.description || '',
+      whoAmI: parsed.whoAmI || '',
+      created: parsed.created || '',
+      tags: parsed.tags || [],
+    };
+  } catch {
+    return EMPTY_INFO;
+  }
+}
+
 export function ProjectInfoView({ file }: Props) {
-  const [info, setInfo] = useState<ProjectInfo>({
-    name: '', description: '', whoAmI: '', created: '', tags: [],
-  });
+  const [info, save] = useFileState(file, parseProjectInfo);
   const [tagInput, setTagInput] = useState('');
-
-  useEffect(() => {
-    try {
-      const parsed = JSON.parse(file.content || '{}');
-      setInfo({ name: parsed.name || '', description: parsed.description || '', whoAmI: parsed.whoAmI || '', created: parsed.created || '', tags: parsed.tags || [] });
-    } catch { /* empty */ }
-  }, [file.content]);
-
-  const save = useCallback(async (updated: ProjectInfo) => {
-    setInfo(updated);
-    await window.appAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
-  }, [file.path]);
+  // Description is edited as a draft and saved on blur. The draft belongs to the saved
+  // value it started from, so a newer saved value or external edit replaces it.
+  const [descriptionDraft, setDescriptionDraft] = useState<{ base: string; text: string } | null>(null);
+  const description = descriptionDraft?.base === info.description ? descriptionDraft.text : info.description;
 
   function addTag() {
     const tag = tagInput.trim();
@@ -54,9 +62,9 @@ export function ProjectInfoView({ file }: Props) {
         <div className="space-y-1.5">
           <Label className="text-xs">Description</Label>
           <Textarea
-            value={info.description}
-            onChange={(e) => setInfo({ ...info, description: e.target.value })}
-            onBlur={() => save(info)}
+            value={description}
+            onChange={(e) => setDescriptionDraft({ base: info.description, text: e.target.value })}
+            onBlur={() => { if (description !== info.description) save({ ...info, description }); }}
             placeholder="Short project description..."
             rows={3}
           />

@@ -6,7 +6,7 @@ import type { ChildProject } from '../../hooks/useChildProjectData';
 interface ChildrenToggleBarProps<T> {
   showChildren: boolean;
   onToggle: () => void;
-  children: ChildProject<T>[];
+  projects: ChildProject<T>[];
   loaded: boolean;
   hasProject: boolean;
   onToggleChild: (name: string) => void;
@@ -34,10 +34,10 @@ export function ChildrenToggleButton<T>({
 
 export function ChildrenLegend<T>({
   showChildren,
-  children: childProjects,
+  projects: childProjects,
   loaded,
   onToggleChild,
-}: Pick<ChildrenToggleBarProps<T>, 'showChildren' | 'children' | 'loaded' | 'onToggleChild'>) {
+}: Pick<ChildrenToggleBarProps<T>, 'showChildren' | 'projects' | 'loaded' | 'onToggleChild'>) {
   if (!showChildren) return null;
 
   if (!loaded) {
