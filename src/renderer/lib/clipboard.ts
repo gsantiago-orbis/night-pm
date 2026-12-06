@@ -1,10 +1,3 @@
-/** Join a directory and a file name using the separator the directory already uses (POSIX or Windows). */
-export function joinPath(dir: string, name: string): string {
-  const sep = dir.includes('\\') && !dir.includes('/') ? '\\' : '/';
-  const trimmed = dir.length > 1 ? dir.replace(/[\\/]+$/, '') : dir;
-  return trimmed.endsWith(sep) ? `${trimmed}${name}` : `${trimmed}${sep}${name}`;
-}
-
 function legacyCopy(text: string): boolean {
   const el = document.createElement('textarea');
   el.value = text;

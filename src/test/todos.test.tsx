@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import { TodoItem } from '../renderer/components/Todos/TodoItem';
 import { isLongDescription } from '../renderer/components/Todos/todoText';
-import { joinPath, copyText } from '../renderer/lib/clipboard';
+import { copyText } from '../renderer/lib/clipboard';
+import { joinPath } from '../renderer/lib/paths';
 import type { Todo } from '../renderer/types';
 
 const todo = (description: string): Todo => ({

@@ -1,15 +1,13 @@
 import { PushPin, X } from '@phosphor-icons/react';
-import { ContextMenu } from 'radix-ui';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu';
+import { FileIcon } from '@/components/ui/FileIcon';
 import { Button } from '@/components/ui/button';
 import { useAppStore } from '../../store';
 import { cn } from '@/lib/utils';
 import { copyText } from '../../lib/clipboard';
 import { relativePath } from '../../lib/paths';
+import { revealLabel } from '../../lib/platform';
 
-const itemClass =
-  'flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50';
-
-const revealLabel = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac') ? 'Reveal in Finder' : 'Show in File Explorer';
 
 export function TabBar() {
   const openFiles = useAppStore((s) => s.openFiles);
@@ -31,8 +29,8 @@ export function TabBar() {
         const isActive = file.path === activeFilePath;
         const isPinned = pinnedPaths.includes(file.path);
         return (
-          <ContextMenu.Root key={file.path}>
-            <ContextMenu.Trigger asChild>
+          <ContextMenu key={file.path}>
+            <ContextMenuTrigger asChild>
               <div
                 role="tab"
                 aria-selected={isActive}
@@ -63,6 +61,7 @@ export function TabBar() {
                   }
                 }}
               >
+                <FileIcon name={file.name} size={13} />
                 <span className="truncate max-w-[150px]">{file.name}</span>
                 {isPinned && (
                   <Button
@@ -93,56 +92,54 @@ export function TabBar() {
                   </Button>
                 )}
               </div>
-            </ContextMenu.Trigger>
-            <ContextMenu.Portal>
-              <ContextMenu.Content className="z-50 min-w-[10rem] rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
-                <ContextMenu.Item className={itemClass} onSelect={() => closeFile(file.path)}>
+            </ContextMenuTrigger>
+              <ContextMenuContent>
+                <ContextMenuItem onSelect={() => closeFile(file.path)}>
                   Close
-                </ContextMenu.Item>
-                <ContextMenu.Item
-                  className={itemClass}
+                </ContextMenuItem>
+                <ContextMenuItem
                   disabled={openFiles.length < 2}
                   onSelect={() => closeOtherFiles(file.path)}
                 >
                   Close Others
-                </ContextMenu.Item>
-                <ContextMenu.Item
-                  className={itemClass}
+                </ContextMenuItem>
+                <ContextMenuItem
                   disabled={index === 0}
                   onSelect={() => closeFilesToLeft(file.path)}
                 >
                   Close to the Left
-                </ContextMenu.Item>
-                <ContextMenu.Item
-                  className={itemClass}
+                </ContextMenuItem>
+                <ContextMenuItem
                   disabled={index === openFiles.length - 1}
                   onSelect={() => closeFilesToRight(file.path)}
                 >
                   Close to the Right
-                </ContextMenu.Item>
-                <ContextMenu.Item className={itemClass} onSelect={() => closeSavedFiles()}>
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={() => closeSavedFiles()}>
                   Close Saved
-                </ContextMenu.Item>
-                <ContextMenu.Item className={itemClass} onSelect={() => closeAllFiles()}>
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={() => closeAllFiles()}>
                   Close All
-                </ContextMenu.Item>
-                <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border" />
-                <ContextMenu.Item className={itemClass} onSelect={() => void copyText(file.path)}>
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem onSelect={() => void copyText(file.path)}>
                   Copy Path
-                </ContextMenu.Item>
-                <ContextMenu.Item className={itemClass} onSelect={() => void copyText(relativePath(rootPath, file.path))}>
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={() => void copyText(relativePath(rootPath, file.path))}>
                   Copy Relative Path
-                </ContextMenu.Item>
-                <ContextMenu.Item className={itemClass} onSelect={() => void window.appAPI.shell.showItemInFolder(file.path)}>
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={() => void window.appAPI.shell.showItemInFolder(file.path)}>
                   {revealLabel}
-                </ContextMenu.Item>
-                <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border" />
-                <ContextMenu.Item className={itemClass} onSelect={() => togglePin(file.path)}>
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={() => void window.appAPI.shell.openPath(file.path)}>
+                  Open in Default App
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem onSelect={() => togglePin(file.path)}>
                   {isPinned ? 'Unpin Tab' : 'Pin Tab'}
-                </ContextMenu.Item>
-              </ContextMenu.Content>
-            </ContextMenu.Portal>
-          </ContextMenu.Root>
+                </ContextMenuItem>
+              </ContextMenuContent>
+          </ContextMenu>
         );
       })}
     </div>

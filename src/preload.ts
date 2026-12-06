@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld("appAPI", {
     createFile: (p: string, c: string) =>
       ipcRenderer.invoke("fs:createFile", p, c),
     createDir: (p: string) => ipcRenderer.invoke("fs:createDir", p),
+    duplicate: (p: string) => ipcRenderer.invoke("fs:duplicate", p),
     deleteFile: (p: string) => ipcRenderer.invoke("fs:deleteFile", p),
     deleteDir: (p: string) => ipcRenderer.invoke("fs:deleteDir", p),
     rename: (o: string, n: string) => ipcRenderer.invoke("fs:rename", o, n),
@@ -87,6 +88,8 @@ contextBridge.exposeInMainWorld("appAPI", {
   },
   shell: {
     showItemInFolder: (filePath: string) => ipcRenderer.invoke("shell:showItemInFolder", filePath),
+    openPath: (filePath: string) => ipcRenderer.invoke("shell:openPath", filePath),
+    trashItem: (filePath: string) => ipcRenderer.invoke("shell:trashItem", filePath),
   },
   dialog: {
     openDirectory: () => ipcRenderer.invoke("dialog:openDirectory"),

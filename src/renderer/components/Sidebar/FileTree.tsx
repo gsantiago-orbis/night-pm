@@ -1,50 +1,24 @@
 import { useState, useCallback } from 'react';
+import { CaretRight, CaretDown, File, Folder, FolderOpen, FileText, Crosshair, X } from '@phosphor-icons/react';
 import {
-  CaretRight,
-  CaretDown,
-  File,
-  Folder,
-  FolderOpen,
-  CalendarBlank,
-  CheckSquare,
-  Users,
-  Brain,
-  FileText,
-  Crosshair,
-  Lightbulb,
-  Lock,
-  Megaphone,
-  ProjectorScreenChart,
-} from '@phosphor-icons/react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { FileIcon } from '@/components/ui/FileIcon';
 import { Input } from '@/components/ui/input';
 import { useAppStore } from '../../store';
 import { cn } from '@/lib/utils';
+import { copyText } from '../../lib/clipboard';
+import { opensExternally } from '../../lib/file-types';
+import { dirname, isSameOrInside, joinPath, relativePath } from '../../lib/paths';
+import { revealLabel, trashLabel } from '../../lib/platform';
 import type { DirEntry } from '../../types';
 import { BRAND } from '../../../brand';
-
-const SPECIAL_ICONS: Record<string, React.ReactNode> = {
-  'calendar.json': <CalendarBlank size={14} className="text-tone-peach" weight="duotone" />,
-  'todos.json': <CheckSquare size={14} className="text-tone-green" weight="duotone" />,
-  'contacts.json': <Users size={14} className="text-primary" weight="duotone" />,
-  'thoughts.json': <Brain size={14} className="text-tone-accent2" weight="duotone" />,
-  'ideas.json': <Lightbulb size={14} className="text-tone-yellow" weight="duotone" />,
-  'secrets.json': <Lock size={14} className="text-muted-foreground" weight="duotone" />,
-  'standup.json': <Megaphone size={14} className="text-tone-accent2" weight="duotone" />,
-  [BRAND.projectFile]: <ProjectorScreenChart size={14} className="text-primary" weight="duotone" />,
-};
-
-function getFileIcon(name: string) {
-  if (SPECIAL_ICONS[name]) return SPECIAL_ICONS[name];
-  if (name.endsWith('.md')) return <FileText size={14} className="text-muted-foreground" />;
-  return <File size={14} className="text-muted-foreground" />;
-}
 
 interface FileTreeProps {
   entries: DirEntry[];
@@ -74,15 +48,16 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
   const [children, setChildren] = useState<DirEntry[]>([]);
   const [renaming, setRenaming] = useState(false);
   const [renameTo, setRenameTo] = useState(entry.name);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState({ x: 0, y: 0 });
   const [menuIsProject, setMenuIsProject] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState<'file' | 'doc' | 'folder' | 'project' | null>(null);
   const [newItemName, setNewItemName] = useState('');
   const openFile = useAppStore((s) => s.openFile);
   const activeFilePath = useAppStore((s) => s.activeFilePath);
   const selectedProjectPath = useAppStore((s) => s.selectedProjectPath);
   const setSelectedProject = useAppStore((s) => s.setSelectedProject);
+  const rootPath = useAppStore((s) => s.rootPath);
 
   const isSelectedProject = entry.isDirectory && entry.path === selectedProjectPath;
 
@@ -104,6 +79,8 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
       // The second click of a double-click must not toggle again (it would undo the first).
       if (e.detail > 1) return;
       await toggleExpand();
+    } else if (opensExternally(entry.name)) {
+      await openWithDefaultApp();
     } else {
       try {
         const content = await window.appAPI.fs.readFile(entry.path);
@@ -128,39 +105,86 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
     if (entry.isDirectory) await activateProject();
   }
 
-  async function handleContextMenu(e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    setMenuPos({ x: e.clientX, y: e.clientY });
-    if (entry.isDirectory) {
-      try {
-        setMenuIsProject(await window.appAPI.project.isProject(entry.path));
-      } catch {
-        setMenuIsProject(false);
-      }
+  /** Run an IPC call that reports `{ ok, error }`; show the message under the row when it fails. */
+  async function report(action: Promise<{ ok: boolean; error?: string }>) {
+    try {
+      const result = await action;
+      setNotice(result.ok ? null : (result.error ?? 'The action failed.'));
+      return result.ok;
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'The action failed.');
+      return false;
     }
-    setMenuOpen(true);
+  }
+
+  const openWithDefaultApp = () => report(window.appAPI.shell.openPath(entry.path));
+
+  // Radix opens the menu on its own; resolve whether a folder is a project as it opens.
+  async function handleMenuOpenChange(open: boolean) {
+    if (!open || !entry.isDirectory) return;
+    try {
+      setMenuIsProject(await window.appAPI.project.isProject(entry.path));
+    } catch {
+      setMenuIsProject(false);
+    }
+  }
+
+  /** Close tabs for the item (and, for a folder, everything below it) first: closing flushes pending edits, so nothing is written back afterwards. */
+  function closeTabsFor(target: string) {
+    const { openFiles, closeFile } = useAppStore.getState();
+    for (const file of openFiles) if (isSameOrInside(target, file.path)) closeFile(file.path);
   }
 
   async function handleDelete() {
-    setMenuOpen(false);
-    if (entry.isDirectory) await window.appAPI.fs.deleteDir(entry.path);
-    else await window.appAPI.fs.deleteFile(entry.path);
-    onRefresh();
+    setConfirmingDelete(false);
+    closeTabsFor(entry.path);
+    if (await report(window.appAPI.shell.trashItem(entry.path))) onRefresh();
+  }
+
+  async function handleDuplicate() {
+    try {
+      const result = await window.appAPI.fs.duplicate(entry.path);
+      setNotice(result.ok ? null : (result.error ?? 'Could not duplicate the file.'));
+      if (result.ok) onRefresh();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not duplicate the file.');
+    }
+  }
+
+  async function copyPath(relative: boolean) {
+    const ok = await copyText(relative ? relativePath(rootPath, entry.path) : entry.path);
+    setNotice(ok ? null : 'Could not copy to the clipboard.');
+  }
+
+  function startRename() {
+    setRenameTo(entry.name);
+    setRenaming(true);
   }
 
   async function handleRename() {
-    if (!renameTo.trim() || renameTo === entry.name) { setRenaming(false); return; }
-    const parentDir = entry.path.substring(0, entry.path.lastIndexOf('/'));
+    const name = renameTo.trim();
+    if (!name || name === entry.name) { setRenaming(false); return; }
+    if (/[\\/]/.test(name)) { setNotice('A name cannot contain / or \\.'); return; }
+    // The old path would be written again by an open editor's autosave, leaving a stray copy.
+    closeTabsFor(entry.path);
     try {
-      await window.appAPI.fs.rename(entry.path, `${parentDir}/${renameTo}`);
+      await window.appAPI.fs.rename(entry.path, joinPath(dirname(entry.path), name));
       setRenaming(false);
+      setNotice(null);
       onRefresh();
-    } catch (err) { console.error('Failed to rename:', err); }
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Failed to rename.');
+    }
+  }
+
+  function handleRowKeyDown(e: React.KeyboardEvent) {
+    if (e.target !== e.currentTarget || renaming) return;
+    if (e.key === 'F2') { e.preventDefault(); startRename(); }
+    else if (e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) { e.preventDefault(); setConfirmingDelete(true); }
+    else if (e.key === 'Enter') { e.preventDefault(); void handleClick(e as unknown as React.MouseEvent); }
   }
 
   async function startCreating(type: 'file' | 'doc' | 'folder' | 'project') {
-    setMenuOpen(false);
     if (!entry.isDirectory) return;
     setCreating(type);
     setNewItemName('');
@@ -214,81 +238,131 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
 
   return (
     <div>
-      <div
-        className={cn(
-          'flex items-center gap-1 py-0.5 pr-2 cursor-pointer select-none text-[13px] hover:bg-accent/50',
-          isSelectedProject && 'bg-primary/10 text-primary border-l-2 border-l-primary',
-          !isSelectedProject && isActive && 'bg-accent text-accent-foreground',
-          !isSelectedProject && !isActive && 'text-muted-foreground',
-        )}
-        style={{ paddingLeft: isSelectedProject ? paddingLeft - 2 : paddingLeft }}
-        onClick={handleClick}
-        onDoubleClick={handleDoubleClick}
-        onContextMenu={handleContextMenu}
-      >
-        {entry.isDirectory ? (
-          <>
-            {expanded ? <CaretDown size={14} className="shrink-0" /> : <CaretRight size={14} className="shrink-0" />}
-            {isSelectedProject ? (
-              <Crosshair size={14} className="text-primary shrink-0" weight="bold" />
-            ) : expanded ? (
-              <FolderOpen size={14} className="text-tone-yellow shrink-0" weight="duotone" />
-            ) : (
-              <Folder size={14} className="text-tone-yellow shrink-0" weight="duotone" />
+      <ContextMenu onOpenChange={(open) => void handleMenuOpenChange(open)}>
+        <ContextMenuTrigger asChild>
+          <div
+            role="treeitem"
+            aria-selected={isActive}
+            aria-expanded={entry.isDirectory ? expanded : undefined}
+            tabIndex={0}
+            className={cn(
+              'flex items-center gap-1 py-0.5 pr-2 cursor-pointer select-none text-[13px] hover:bg-accent/50 focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-ring',
+              isSelectedProject && 'bg-primary/10 text-primary border-l-2 border-l-primary',
+              !isSelectedProject && isActive && 'bg-accent text-accent-foreground',
+              !isSelectedProject && !isActive && 'text-muted-foreground',
             )}
-          </>
-        ) : (
-          <>
-            <span className="w-[14px] shrink-0" />
-            {getFileIcon(entry.name)}
-          </>
-        )}
-        {renaming ? (
-          <Input
-            value={renameTo}
-            onChange={(e) => setRenameTo(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleRename(); if (e.key === 'Escape') setRenaming(false); }}
-            onBlur={handleRename}
-            className="h-5 text-xs flex-1 px-1"
-            autoFocus
-            onClick={(e) => e.stopPropagation()}
-          />
-        ) : (
-          <span className={cn('truncate', isSelectedProject && 'font-semibold')}>{entry.name}</span>
-        )}
-      </div>
-
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-        <DropdownMenuTrigger className="hidden" />
-        <DropdownMenuContent
-          className="min-w-[170px]"
-          style={{ position: 'fixed', left: menuPos.x, top: menuPos.y }}
-        >
+            style={{ paddingLeft: isSelectedProject ? paddingLeft - 2 : paddingLeft }}
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            onKeyDown={handleRowKeyDown}
+          >
+            {entry.isDirectory ? (
+              <>
+                {expanded ? <CaretDown size={14} className="shrink-0" /> : <CaretRight size={14} className="shrink-0" />}
+                {isSelectedProject ? (
+                  <Crosshair size={14} className="text-primary shrink-0" weight="bold" />
+                ) : expanded ? (
+                  <FolderOpen size={14} className="text-tone-yellow shrink-0" weight="duotone" />
+                ) : (
+                  <Folder size={14} className="text-tone-yellow shrink-0" weight="duotone" />
+                )}
+              </>
+            ) : (
+              <>
+                <span className="w-[14px] shrink-0" />
+                <FileIcon name={entry.name} />
+              </>
+            )}
+            {renaming ? (
+              <Input
+                value={renameTo}
+                onChange={(e) => setRenameTo(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void handleRename(); if (e.key === 'Escape') setRenaming(false); }}
+                onBlur={() => void handleRename()}
+                onFocus={(e) => {
+                  // Select the name without its extension, as VS Code does.
+                  const dot = entry.isDirectory ? -1 : entry.name.lastIndexOf('.');
+                  e.currentTarget.setSelectionRange(0, dot > 0 ? dot : entry.name.length);
+                }}
+                className="h-5 text-xs flex-1 px-1"
+                autoFocus
+                onClick={(e) => e.stopPropagation()}
+              />
+            ) : (
+              <span className={cn('truncate', isSelectedProject && 'font-semibold')}>{entry.name}</span>
+            )}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
           {entry.isDirectory && !isSelectedProject && (
             <>
-              <DropdownMenuItem
+              <ContextMenuItem
                 disabled={!menuIsProject}
                 title={menuIsProject ? undefined : `Not a project: this folder has no ${BRAND.projectFile}. Use New Project to create one.`}
-                onClick={() => { setMenuOpen(false); void activateProject(); }}
+                onSelect={() => void activateProject()}
               >
-                <Crosshair size={14} className="mr-2" /> Set as Active Project
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
+                <Crosshair size={14} /> Set as Active Project
+              </ContextMenuItem>
+              <ContextMenuSeparator />
             </>
           )}
-          {entry.isDirectory && (
+          {entry.isDirectory ? (
             <>
-              <DropdownMenuItem onClick={() => startCreating('doc')}>New Doc</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => startCreating('file')}>New File</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => startCreating('folder')}>New Folder</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => startCreating('project')}>New Project</DropdownMenuItem>
-              <DropdownMenuSeparator />
+              <ContextMenuItem onSelect={() => void startCreating('doc')}>New Doc</ContextMenuItem>
+              <ContextMenuItem onSelect={() => void startCreating('file')}>New File</ContextMenuItem>
+              <ContextMenuItem onSelect={() => void startCreating('folder')}>New Folder</ContextMenuItem>
+              <ContextMenuItem onSelect={() => void startCreating('project')}>New Project</ContextMenuItem>
+            </>
+          ) : (
+            <>
+              {!opensExternally(entry.name) && <ContextMenuItem onSelect={() => void handleClick({ detail: 1 } as React.MouseEvent)}>Open</ContextMenuItem>}
+              <ContextMenuItem onSelect={() => void openWithDefaultApp()}>Open in Default App</ContextMenuItem>
             </>
           )}
-          <DropdownMenuItem onClick={() => { setMenuOpen(false); setRenaming(true); setRenameTo(entry.name); }}>Rename</DropdownMenuItem>
-          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={handleDelete}>Delete</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => void report(window.appAPI.shell.showItemInFolder(entry.path).then((ok) => ({ ok, error: 'Could not reveal the item.' })))}>
+            {revealLabel}
+          </ContextMenuItem>
+          {!entry.isDirectory && <ContextMenuItem onSelect={() => void handleDuplicate()}>Duplicate</ContextMenuItem>}
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => void copyPath(false)}>Copy Path</ContextMenuItem>
+          <ContextMenuItem onSelect={() => void copyPath(true)}>Copy Relative Path</ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem shortcut="F2" onSelect={startRename}>Rename</ContextMenuItem>
+          <ContextMenuItem destructive shortcut="Del" onSelect={() => setConfirmingDelete(true)}>Delete</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+
+      <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete {entry.isDirectory ? 'folder' : 'file'}?</DialogTitle>
+            <DialogDescription>
+              {entry.isDirectory
+                ? `"${entry.name}" and everything inside it will be moved to the ${trashLabel.replace('Move to ', '')}.`
+                : `"${entry.name}" will be moved to the ${trashLabel.replace('Move to ', '')}.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" size="sm" onClick={() => setConfirmingDelete(false)}>Cancel</Button>
+            <Button variant="destructive" size="sm" onClick={() => void handleDelete()} autoFocus>{trashLabel}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {notice && (
+        <button
+          type="button"
+          role="alert"
+          title="Dismiss"
+          onClick={() => setNotice(null)}
+          className="flex w-full items-start gap-1 py-1 pr-2 text-left text-[11px] text-destructive hover:bg-destructive/10"
+          style={{ paddingLeft: paddingLeft + 18 }}
+        >
+          <span className="flex-1">{notice}</span>
+          <X size={10} className="mt-0.5 shrink-0" />
+        </button>
+      )}
 
       {expanded && (
         <>

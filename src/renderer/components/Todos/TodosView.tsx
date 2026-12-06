@@ -11,7 +11,7 @@ import { TodoForm } from './TodoForm';
 import { useChildProjectData } from '../../hooks/useChildProjectData';
 import { ChildrenToggleButton, ChildrenLegend } from '../ui/ChildrenToggleBar';
 import { useJsonList } from '../../hooks/useJsonFile';
-import { joinPath } from '../../lib/clipboard';
+import { joinPath } from '../../lib/paths';
 
 interface TodosViewProps { file: OpenFile; }
 type StatusFilter = 'all' | 'created' | 'blocked' | 'done';

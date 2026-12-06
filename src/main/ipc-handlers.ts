@@ -3,6 +3,8 @@ import * as fs from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import * as path from 'node:path';
 import { BRAND } from '../brand';
+import { checkAbsolutePath, checkOpenable } from './open-path';
+import { duplicateFile } from './duplicate';
 
 const watchers = new Map<string, fs.FSWatcher>();
 const dirWatchers = new Map<string, fs.FSWatcher>();
@@ -22,6 +24,32 @@ export function registerIpcHandlers() {
     if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return false;
     shell.showItemInFolder(filePath);
     return true;
+  });
+
+  // Open a file or folder with the operating system's default program.
+  ipcMain.handle('shell:openPath', async (_event, filePath: unknown): Promise<{ ok: boolean; error?: string }> => {
+    const check = checkOpenable(filePath);
+    if (!check.ok) return check;
+    const target = filePath as string;
+    try {
+      await fsPromises.stat(target);
+    } catch {
+      return { ok: false, error: 'The file no longer exists.' };
+    }
+    const failure = await shell.openPath(target); // '' on success, else an error message
+    return failure ? { ok: false, error: failure } : { ok: true };
+  });
+
+  // Move to the Trash / Recycle Bin, so a deletion from the tree can be undone in the file manager.
+  ipcMain.handle('shell:trashItem', async (_event, filePath: unknown): Promise<{ ok: boolean; error?: string }> => {
+    const check = checkAbsolutePath(filePath);
+    if (!check.ok) return check;
+    try {
+      await shell.trashItem(filePath as string);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not move the item to the Trash.' };
+    }
   });
 
   ipcMain.handle('fs:watch', (_event, filePath: string) => {
@@ -102,6 +130,19 @@ export function registerIpcHandlers() {
       await fsPromises.writeFile(filePath, content, 'utf-8');
     },
   );
+
+  // Copy a file next to itself ("a copy.md"); resolves with the new path, or ok:false with a message.
+  ipcMain.handle('fs:duplicate', async (_event, filePath: unknown): Promise<{ ok: boolean; path?: string; error?: string }> => {
+    const check = checkAbsolutePath(filePath);
+    if (!check.ok) return check;
+    try {
+      const stat = await fsPromises.stat(filePath as string);
+      if (!stat.isFile()) return { ok: false, error: 'Only files can be duplicated.' };
+      return { ok: true, path: await duplicateFile(filePath as string) };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not duplicate the file.' };
+    }
+  });
 
   ipcMain.handle('fs:createDir', async (_event, dirPath: string) => {
     await fsPromises.mkdir(dirPath, { recursive: true });

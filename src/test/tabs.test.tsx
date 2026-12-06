@@ -140,7 +140,7 @@ describe('TabBar menu', () => {
     expect(await screen.findByRole('menu')).toBeTruthy();
     expect(screen.getAllByRole('menuitem').map((e) => e.textContent)).toEqual([
       'Close', 'Close Others', 'Close to the Left', 'Close to the Right', 'Close Saved', 'Close All',
-      'Copy Path', 'Copy Relative Path', expect.stringMatching(/Reveal in Finder|Show in File Explorer/), 'Pin Tab',
+      'Copy Path', 'Copy Relative Path', expect.stringMatching(/Reveal in Finder|Show in File Explorer/), 'Open in Default App', 'Pin Tab',
     ]);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Close Others' }));
     expect(paths()).toEqual(['/p/b.md']);

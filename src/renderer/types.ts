@@ -203,6 +203,8 @@ export interface ProviderAvailability {
   description: string;
 }
 
+export interface ShellResult { ok: boolean; error?: string }
+
 export interface AppAPI {
   app: {
     /** Resolves true when accepted; false when the path is not a project folder (BRAND.projectFile missing). */
@@ -212,6 +214,10 @@ export interface AppAPI {
   shell: {
     /** Reveal a file in Finder / Explorer. Resolves false for a non-absolute path. */
     showItemInFolder: (filePath: string) => Promise<boolean>;
+    /** Open with the default program. `ok: false` carries a message for the user (missing file, or a type that runs programs). */
+    openPath: (filePath: string) => Promise<ShellResult>;
+    /** Move to the Trash / Recycle Bin (recoverable). */
+    trashItem: (filePath: string) => Promise<ShellResult>;
   };
   window: {
     minimize: () => Promise<void>;
@@ -248,6 +254,8 @@ export interface AppAPI {
     writeFile: (filePath: string, content: string) => Promise<void>;
     createFile: (filePath: string, content: string) => Promise<void>;
     createDir: (dirPath: string) => Promise<void>;
+    /** Copy a file next to itself under a free name ("a copy.md"). */
+    duplicate: (filePath: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
     deleteFile: (filePath: string) => Promise<void>;
     deleteDir: (dirPath: string) => Promise<void>;
     rename: (oldPath: string, newPath: string) => Promise<void>;

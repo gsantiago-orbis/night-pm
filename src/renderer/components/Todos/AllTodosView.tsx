@@ -9,7 +9,7 @@ import { useAsyncData } from '../../hooks/useAsyncData';
 import { useToggledNames } from '../../hooks/useToggledNames';
 import type { Todo } from '../../types';
 import { BRAND } from '../../../brand';
-import { joinPath } from '../../lib/clipboard';
+import { joinPath } from '../../lib/paths';
 
 interface Props {
   onClose: () => void;
