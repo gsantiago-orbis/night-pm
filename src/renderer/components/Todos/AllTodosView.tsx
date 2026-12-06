@@ -9,6 +9,7 @@ import { useAsyncData } from '../../hooks/useAsyncData';
 import { useToggledNames } from '../../hooks/useToggledNames';
 import type { Todo } from '../../types';
 import { BRAND } from '../../../brand';
+import { joinPath } from '../../lib/clipboard';
 
 interface Props {
   onClose: () => void;
@@ -101,7 +102,7 @@ export function AllTodosView({ onClose }: Props) {
   const allTodos = useMemo(() =>
     projects
       .filter((p) => p.visible)
-      .flatMap((p) => p.todos.map((t) => ({ todo: t, color: p.color, projectName: p.name }))),
+      .flatMap((p) => p.todos.map((t) => ({ todo: t, color: p.color, projectName: p.name, filePath: joinPath(p.path, 'todos.json') }))),
     [projects],
   );
 
@@ -172,6 +173,7 @@ export function AllTodosView({ onClose }: Props) {
                 todo={t.todo}
                 accentColor={t.color}
                 projectName={t.projectName}
+                filePath={t.filePath}
               />
             ))}
           </div>

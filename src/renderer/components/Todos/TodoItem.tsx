@@ -1,7 +1,12 @@
-import { Circle, CheckCircle, WarningCircle, PencilSimple, Trash } from '@phosphor-icons/react';
+import { useState } from 'react';
+import { Circle, CheckCircle, WarningCircle, PencilSimple, Trash, FileText, Hash } from '@phosphor-icons/react';
 import { format, parseISO } from 'date-fns';
 import { Button } from '@/components/ui/button';
+import { Markdown } from '@/components/ui/markdown';
 import type { Todo } from '../../types';
+import { useCopyFeedback } from '../../hooks/useCopyFeedback';
+import { CopyButton } from './CopyButton';
+import { isLongDescription } from './todoText';
 
 interface TodoItemProps {
   todo: Todo;
@@ -10,6 +15,8 @@ interface TodoItemProps {
   onDelete?: () => void;
   accentColor?: string;
   projectName?: string;
+  /** Absolute path of the todos.json that holds this todo. */
+  filePath?: string;
 }
 
 const STATUS_CONFIG = {
@@ -18,7 +25,11 @@ const STATUS_CONFIG = {
   done: { icon: CheckCircle, color: 'text-tone-green', bg: 'bg-tone-green/10', label: 'Done' },
 };
 
-export function TodoItem({ todo, onToggle, onEdit, onDelete, accentColor, projectName }: TodoItemProps) {
+export function TodoItem({ todo, onToggle, onEdit, onDelete, accentColor, projectName, filePath }: TodoItemProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [copiedKey, copy] = useCopyFeedback();
+  const descId = `todo-desc-${todo.id}`;
+  const long = isLongDescription(todo.description);
   const config = STATUS_CONFIG[todo.status];
   const Icon = config.icon;
 
@@ -35,18 +46,37 @@ export function TodoItem({ todo, onToggle, onEdit, onDelete, accentColor, projec
           {projectName && <span className="text-[11px] font-semibold mr-1.5" style={{ color: accentColor }}>{projectName}:</span>}
           {todo.title}
         </div>
-        {todo.description && <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{todo.description}</div>}
+        {todo.description && (
+          <div id={descId}>
+            {expanded ? (
+              <Markdown className="text-xs text-muted-foreground mt-1">{todo.description}</Markdown>
+            ) : (
+              <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2 whitespace-pre-line">{todo.description}</div>
+            )}
+          </div>
+        )}
+        {long && (
+          <button
+            type="button"
+            className="mt-0.5 text-[11px] text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring rounded-sm"
+            aria-expanded={expanded}
+            aria-controls={descId}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? 'Show less' : 'Show more'}
+          </button>
+        )}
         <div className="flex items-center gap-3 mt-1.5 text-[10px] text-muted-foreground">
           {todo.dueDate && <span>Due: {format(parseISO(todo.dueDate), 'MMM d, yyyy')}</span>}
           <span>Created: {format(parseISO(todo.createdOn), 'MMM d, yyyy')}</span>
         </div>
       </div>
-      {(onEdit || onDelete) && (
-        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          {onEdit && <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onEdit}><PencilSimple size={13} /></Button>}
-          {onDelete && <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" onClick={onDelete}><Trash size={13} /></Button>}
-        </div>
-      )}
+      <div className="flex gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+        {filePath && <CopyButton icon={FileText} label="Copy file path" copied={copiedKey === 'path'} onCopy={() => copy('path', filePath)} />}
+        <CopyButton icon={Hash} label="Copy todo ID" copied={copiedKey === 'id'} onCopy={() => copy('id', todo.id)} />
+          {onEdit && <Button variant="ghost" size="icon" className="h-6 w-6" aria-label="Edit task" onClick={onEdit}><PencilSimple size={13} /></Button>}
+          {onDelete && <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" aria-label="Delete task" onClick={onDelete}><Trash size={13} /></Button>}
+      </div>
     </div>
   );
 }

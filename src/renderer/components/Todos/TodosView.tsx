@@ -11,6 +11,7 @@ import { TodoForm } from './TodoForm';
 import { useChildProjectData } from '../../hooks/useChildProjectData';
 import { ChildrenToggleButton, ChildrenLegend } from '../ui/ChildrenToggleBar';
 import { useJsonList } from '../../hooks/useJsonFile';
+import { joinPath } from '../../lib/clipboard';
 
 interface TodosViewProps { file: OpenFile; }
 type StatusFilter = 'all' | 'created' | 'blocked' | 'done';
@@ -47,6 +48,7 @@ export function TodosView({ file }: TodosViewProps) {
   const counts = { all: allTodos.length, created: allTodos.filter((t) => t.status === 'created').length, blocked: allTodos.filter((t) => t.status === 'blocked').length, done: allTodos.filter((t) => t.status === 'done').length };
 
   const childItemIds = new Set(childDisplayItems.map((d) => d.item.id));
+  const childPathByName = new Map(childProjects.map((p) => [p.name, joinPath(p.path, 'todos.json')]));
   const childColorMap = new Map(childDisplayItems.map((d) => [d.item.id, { color: d._color, name: d._projectName }]));
 
   return (
@@ -84,6 +86,7 @@ export function TodosView({ file }: TodosViewProps) {
               onDelete={isChild ? undefined : () => handleDelete(todo.id)}
               accentColor={childInfo?.color}
               projectName={childInfo?.name}
+              filePath={childInfo ? childPathByName.get(childInfo.name) : file.path}
             />
           );
         })}
