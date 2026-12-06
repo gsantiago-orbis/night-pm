@@ -9,6 +9,10 @@ import { loadSettingsSync } from './settings';
 import { getSecret } from './keychain';
 import { BRAND } from '../brand';
 
+// Note on Thought.actionsTriggered: the actions a thought triggers (todo_add_task, contact_add,
+// calendar_add_event, ...) are NOT reported by the model and need no instruction here. They are
+// recorded from the tool calls the provider session actually makes; see thought-actions.ts and
+// the ai:thought handler in main.ts.
 const ASSISTANT_INSTRUCTIONS = `You are ${BRAND.displayName}, a calm and intelligent personal product management assistant.
 You have tools for managing the user's project data (contacts, todos, calendar, thoughts, ideas, secrets, standups).
 When the user shares a thought:

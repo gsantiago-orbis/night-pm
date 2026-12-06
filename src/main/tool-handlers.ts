@@ -779,10 +779,10 @@ const toolsImpl = {
     handler: requireProject(thoughtList),
   },
   thought_add: {
-    description: 'Add a new thought entry',
+    description: 'Add a new thought entry. actionsTriggered is recorded automatically from the tools that run while a thought is processed; normally leave it empty.',
     schema: {
       thought: z.string().describe('The thought text'),
-      actionsTriggered: z.array(z.string()).optional().default([]).describe('Actions triggered'),
+      actionsTriggered: z.array(z.string()).optional().default([]).describe('Tool names that ran because of this thought (set automatically; leave empty)'),
     },
     handler: requireProject(thoughtAdd),
   },

@@ -53,6 +53,12 @@ export interface Contact {
 
 export interface Thought {
   thought: string;
+  /**
+   * Names of the AI tools that ran as a side effect of processing this thought, for
+   * example `todo_add_task`, `contact_add`, `calendar_add_event`. This is NOT a tag or
+   * label list. It is filled by the main process from the tool calls the AI session
+   * actually made (see src/main/thought-actions.ts), not by the model.
+   */
   actionsTriggered: string[];
   createdOn: string;
 }
