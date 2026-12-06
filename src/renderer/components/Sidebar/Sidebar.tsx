@@ -50,8 +50,10 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
         refreshTree(settings.lastProjectPath);
       }
       if (settings.selectedProjectPath) {
-        setSelectedProject(settings.selectedProjectPath);
-        window.appAPI.app.setActiveProject(settings.selectedProjectPath);
+        const restored = settings.selectedProjectPath;
+        window.appAPI.app.setActiveProject(restored).then((accepted) => {
+          if (accepted) setSelectedProject(restored);
+        });
       }
     });
   }, [setRootPath, setSelectedProject, refreshTree]);
@@ -107,12 +109,22 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
     }
   }
 
+  // The root folder is not a tree entry, so it can be picked here when it is itself a project.
+  async function handleRootDoubleClick() {
+    if (!rootPath) return;
+    if (await window.appAPI.app.setActiveProject(rootPath)) setSelectedProject(rootPath);
+  }
+
   const selectedName = selectedProjectPath?.split('/').pop() ?? null;
 
   return (
     <div className="h-full bg-sidebar flex flex-col border-r border-sidebar-border">
       <div className="p-3 flex items-center gap-2 border-b border-sidebar-border">
-        <span className="text-sm font-semibold text-sidebar-foreground flex-1 truncate">
+        <span
+          className="text-sm font-semibold text-sidebar-foreground flex-1 truncate"
+          title={rootPath ? `Double-click to make this folder the active project (only if it contains ${BRAND.projectFile})` : undefined}
+          onDoubleClick={handleRootDoubleClick}
+        >
           {rootPath ? rootPath.split('/').pop() : BRAND.displayName}
         </span>
         {rootPath && (

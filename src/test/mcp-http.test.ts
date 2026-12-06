@@ -1,4 +1,8 @@
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { BRAND } from '../brand';
 import {
   getStatus,
   startMcpHttpServer,
@@ -156,6 +160,8 @@ describe('mcp-http', () => {
 
   describe('setActiveProject', () => {
     it('project_set_active invokes setActiveProject and updates current activeProject', async () => {
+      const projDir = await fs.mkdtemp(path.join(os.tmpdir(), 'setactive-'));
+      await fs.writeFile(path.join(projDir, BRAND.projectFile), '{"name":"p"}');
       let activeProject: string | null = null;
       const setActiveProject = (p: string): void => {
         activeProject = p;
@@ -167,11 +173,11 @@ describe('mcp-http', () => {
         scanProjectTree,
       });
       const result = await tools.project_set_active.handler(ctx, {
-        path: '/my/active/project',
+        path: projDir,
       });
       expect(result.isError).toBeFalsy();
       expect(result.content[0].text).toContain('Active project set to');
-      expect(activeProject).toBe('/my/active/project');
+      expect(activeProject).toBe(projDir);
     });
 
     it('project_set_active returns error when setActiveProject is not provided', async () => {

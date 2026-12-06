@@ -76,6 +76,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
   const [renameTo, setRenameTo] = useState(entry.name);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ x: 0, y: 0 });
+  const [menuIsProject, setMenuIsProject] = useState(false);
   const [creating, setCreating] = useState<'file' | 'doc' | 'folder' | 'project' | null>(null);
   const [newItemName, setNewItemName] = useState('');
   const openFile = useAppStore((s) => s.openFile);
@@ -98,8 +99,10 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
     setExpanded(!expanded);
   }, [entry, expanded]);
 
-  async function handleClick() {
+  async function handleClick(e: React.MouseEvent) {
     if (entry.isDirectory) {
+      // The second click of a double-click must not toggle again (it would undo the first).
+      if (e.detail > 1) return;
       await toggleExpand();
     } else {
       try {
@@ -111,17 +114,31 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
     }
   }
 
-  async function handleDoubleClick() {
-    if (entry.isDirectory) {
-      setSelectedProject(entry.path);
-      await window.appAPI.app.setActiveProject(entry.path);
+  // Only project folders can become active; for any other folder the double-click is just the
+  // expand/collapse already performed by the first click. The main process validates as well.
+  async function activateProject() {
+    try {
+      if (await window.appAPI.app.setActiveProject(entry.path)) setSelectedProject(entry.path);
+    } catch (err) {
+      console.error('Failed to set active project:', err);
     }
   }
 
-  function handleContextMenu(e: React.MouseEvent) {
+  async function handleDoubleClick() {
+    if (entry.isDirectory) await activateProject();
+  }
+
+  async function handleContextMenu(e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
     setMenuPos({ x: e.clientX, y: e.clientY });
+    if (entry.isDirectory) {
+      try {
+        setMenuIsProject(await window.appAPI.project.isProject(entry.path));
+      } catch {
+        setMenuIsProject(false);
+      }
+    }
     setMenuOpen(true);
   }
 
@@ -171,8 +188,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
         await window.appAPI.fs.createDir(`${entry.path}/${newItemName}`);
       } else if (creating === 'project') {
         const projectPath = await window.appAPI.project.scaffold(entry.path, newItemName);
-        setSelectedProject(projectPath);
-        await window.appAPI.app.setActiveProject(projectPath);
+        if (await window.appAPI.app.setActiveProject(projectPath)) setSelectedProject(projectPath);
       }
       setChildren(await window.appAPI.fs.readDir(entry.path));
     } catch (err) {
@@ -250,7 +266,11 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
         >
           {entry.isDirectory && !isSelectedProject && (
             <>
-              <DropdownMenuItem onClick={() => { setMenuOpen(false); setSelectedProject(entry.path); window.appAPI.app.setActiveProject(entry.path); }}>
+              <DropdownMenuItem
+                disabled={!menuIsProject}
+                title={menuIsProject ? undefined : `Not a project: this folder has no ${BRAND.projectFile}. Use New Project to create one.`}
+                onClick={() => { setMenuOpen(false); void activateProject(); }}
+              >
                 <Crosshair size={14} className="mr-2" /> Set as Active Project
               </DropdownMenuItem>
               <DropdownMenuSeparator />

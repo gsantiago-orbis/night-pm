@@ -215,6 +215,12 @@ Each document chat uses the conversation key `doc:<filePath>` so documents have 
 
 Right-clicking a folder shows a context menu with **New Doc**, **New File**, **New Folder**, and **New Project**. Selecting any of these expands the folder and inserts an inline text input at the top of its children. The user types a name and presses Enter to create, or Escape to cancel. "New Doc" automatically appends `.md` and seeds the file with a `# Title` heading. Renaming also uses an inline input.
 
+### Active Project Selection
+
+Only a folder that contains the project identity file (`project.fpm`) can become the active project. Double-clicking a project folder, or choosing **Set as Active Project** from its context menu (the menu entry is disabled for plain folders), calls `app:setActiveProject`. Double-clicking a plain folder only expands or collapses it. The root folder shown in the sidebar header can be selected by double-clicking it when it is itself a project.
+
+The check lives in the main process (`isProjectDirectory` in `src/main/utils.ts`) so it cannot be bypassed: `app:setActiveProject` resolves `false` for non-projects, the `project_set_active` MCP tool returns an error, the `projectPath` argument of `ai:thought` is ignored unless it is a project, and a persisted selection that is no longer a project is dropped at startup.
+
 ### Auto-Refresh
 
 The sidebar registers a recursive directory watcher on the root path via `fs.watch(dirPath, { recursive: true })`. When files are created, deleted, or renamed, the watcher fires a debounced (500ms) `fs:dirChanged` event. The sidebar listens for this event and refreshes the file tree automatically.

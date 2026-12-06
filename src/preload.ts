@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld("appAPI", {
     scaffold: (p: string, n: string) =>
       ipcRenderer.invoke("project:scaffold", p, n),
     list: () => ipcRenderer.invoke("project:list"),
+    isProject: (p: string) => ipcRenderer.invoke("project:isProject", p),
   },
   mcp: {
     status: () => ipcRenderer.invoke("mcp:status"),

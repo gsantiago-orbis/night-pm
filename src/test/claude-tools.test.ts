@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createProjectMcpServer } from '../main/providers/claude';
@@ -92,6 +93,8 @@ describe('claude-tools', () => {
     });
 
     it('setActiveProject is invoked by project_set_active and updates current activeProject', async () => {
+      const projDir = await fs.mkdtemp(path.join(os.tmpdir(), 'setactive-'));
+      await fs.writeFile(path.join(projDir, BRAND.projectFile), '{"name":"p"}');
       let activeProject: string | null = null;
       const setActiveProject = (p: string): void => {
         activeProject = p;
@@ -103,11 +106,11 @@ describe('claude-tools', () => {
         scanProjectTree,
       });
       const result = await tools.project_set_active.handler(ctx, {
-        path: '/new/active/project',
+        path: projDir,
       });
       expect(result.isError).toBeFalsy();
       expect(result.content[0].text).toContain('Active project set to');
-      expect(activeProject).toBe('/new/active/project');
+      expect(activeProject).toBe(projDir);
     });
   });
 
