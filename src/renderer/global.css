@@ -649,7 +649,6 @@ input, textarea, select {
 .dark .markdown-body .hljs-section { color: #61afef; }
 .dark .markdown-body .hljs-keyword,
 .dark .markdown-body .hljs-selector-tag { color: #c678dd; }
-=======
 /* Find in document (editor decorations and plain text viewer marks) */
 .find-match {
   background-color: oklch(from var(--color-tone-yellow) l c h / 0.35);
@@ -661,4 +660,3 @@ input, textarea, select {
   background-color: oklch(from var(--color-tone-peach) l c h / 0.6);
   outline: 1px solid var(--color-tone-peach);
 }
->>>>>>> fix/issues-8-10-editor
