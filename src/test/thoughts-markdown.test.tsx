@@ -1,62 +1,57 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import type { Element } from 'hast';
-import { hastToReact, highlightCode, readFence, MAX_HIGHLIGHT_CHARS } from '../renderer/lib/highlight';
 import { Markdown } from '../renderer/components/ui/markdown';
 import { mergeVisibleThoughts, sortThoughtsNewestFirst, type ProjectThoughts } from '../renderer/components/Thoughts/thoughts-data';
 
 afterEach(cleanup);
 
-describe('hastToReact', () => {
-  it('emits only text and hljs spans, never markup from the source', () => {
-    const tree: Element = {
-      type: 'element', tagName: 'span', properties: { className: ['hljs-string', 'evil'] },
-      children: [{ type: 'text', value: '<img src=x onerror=alert(1)>' }],
-    };
-    const html = renderToStaticMarkup(<>{hastToReact([tree])}</>);
-    expect(html).toBe('<span class="hljs-string">&lt;img src=x onerror=alert(1)&gt;</span>');
-  });
-  it('reduces unknown element tags to spans', () => {
-    const html = renderToStaticMarkup(<>{hastToReact([{ type: 'element', tagName: 'script', properties: {}, children: [{ type: 'text', value: 'x' }] }])}</>);
-    expect(html).toBe('<span>x</span>');
-  });
-});
-
-describe('highlightCode / readFence', () => {
-  it('highlights a known language and resolves aliases', () => {
-    const html = renderToStaticMarkup(<>{highlightCode('const a = 1;', 'js')}</>);
-    expect(html).toContain('hljs-keyword');
-  });
-  it('returns null for unknown, missing or oversized input', () => {
-    expect(highlightCode('x', 'not-a-language')).toBeNull();
-    expect(highlightCode('x', undefined)).toBeNull();
-    expect(highlightCode('a'.repeat(MAX_HIGHLIGHT_CHARS + 1), 'js')).toBeNull();
-  });
-  it('reads language and text from a pre node', () => {
-    const pre: Element = {
-      type: 'element', tagName: 'pre', properties: {},
-      children: [{ type: 'element', tagName: 'code', properties: { className: ['language-ts'] }, children: [{ type: 'text', value: 'let x\n' }] }],
-    };
-    expect(readFence(pre)).toEqual({ language: 'ts', text: 'let x\n' });
-    expect(readFence(undefined)).toBeNull();
-  });
-});
-
 describe('Markdown', () => {
-  it('renders fenced code with highlighting and keeps unknown languages plain', () => {
-    const { container } = render(<Markdown>{'```js\nconst a = 1;\n```\n\n```nope\nhello <b>\n```'}</Markdown>);
-    const codes = container.querySelectorAll('pre code');
-    expect(codes[0].classList.contains('hljs')).toBe(true);
-    expect(codes[0].querySelector('.hljs-keyword')?.textContent).toBe('const');
-    expect(codes[1].textContent).toBe('hello <b>\n');
-    expect(codes[1].querySelector('b')).toBeNull();
+  const html = (md: string) => {
+    const { container } = render(<Markdown>{md}</Markdown>);
+    return container;
+  };
+
+  it('renders GFM tables, task lists and strikethrough', () => {
+    const c = html('| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] done\n- [ ] todo\n\n~~gone~~');
+    expect(c.querySelector('table')).not.toBeNull();
+    expect(c.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+    expect(c.querySelector('del')?.textContent).toBe('gone');
   });
-  it('keeps inline code and unlabelled fences', () => {
-    const { container } = render(<Markdown>{'use `x` here\n\n```\nplain\n```'}</Markdown>);
-    expect(container.querySelector('p code')?.textContent).toBe('x');
-    expect(container.querySelector('pre code')?.textContent).toBe('plain\n');
+
+  it('renders fenced code in a block with controls and keeps inline code inline', () => {
+    const c = html('```ts\nconst x = 1;\n```\n\nuse `x` here');
+    expect(c.querySelector('[data-streamdown="code-block"]')).not.toBeNull();
+    expect(c.querySelector('button')).not.toBeNull();
+    expect(c.textContent).toContain('const x = 1;');
+    expect(c.textContent).toContain('use');
+  });
+
+  it('turns GitHub alerts into callouts and leaves plain quotes alone', () => {
+    const c = html('> [!WARNING]\n> careful here\n\n> just a quote');
+    const callout = c.querySelector('.md-callout-warning');
+    expect(callout?.getAttribute('role')).toBe('note');
+    expect(callout?.textContent).toContain('Warning');
+    expect(callout?.textContent).toContain('careful here');
+    expect(callout?.textContent).not.toContain('[!WARNING]');
+    expect(c.querySelectorAll('blockquote')).toHaveLength(1);
+  });
+
+  it('never loads remote images: it shows a link instead', () => {
+    const c = html('![chart](https://tracker.example/pixel.png)');
+    expect(c.querySelector('img')).toBeNull();
+    const link = c.querySelector('a[href="https://tracker.example/pixel.png"]');
+    expect(link?.textContent).toBe('Image: chart');
+  });
+
+  it('drops script tags and event handlers from raw HTML', () => {
+    const c = html('hello <script>alert(1)</script><img src="x" onerror="alert(2)">');
+    expect(c.querySelector('script')).toBeNull();
+    expect(c.innerHTML).not.toContain('onerror');
+  });
+
+  it('exposes the Markdown root with the shared class', () => {
+    expect(html('hi').querySelector('.markdown-body')).not.toBeNull();
   });
 });
 

@@ -1,57 +1,90 @@
-import ReactMarkdown from 'react-markdown';
+import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { Streamdown, type Components } from 'streamdown';
+import { code } from '@streamdown/code';
+import { math } from '@streamdown/math';
+import { mermaid } from '@streamdown/mermaid';
 import { cn } from '../../lib/utils';
-import { highlightCode, readFence } from '../../lib/highlight';
 
 interface MarkdownProps {
   children: string;
   className?: string;
 }
 
+const PLUGINS = { code, math, mermaid };
+
+const CALLOUT_MARKER = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*\n?/i;
+
+type CalloutKind = 'note' | 'tip' | 'important' | 'warning' | 'caution';
+
+const CALLOUT_TITLES: Record<CalloutKind, string> = {
+  note: 'Note',
+  tip: 'Tip',
+  important: 'Important',
+  warning: 'Warning',
+  caution: 'Caution',
+};
+
+/**
+ * GitHub-style alert detection: a blockquote whose first text is `[!NOTE]`, `[!TIP]`, ...
+ * Returns the kind plus the quote's children with the marker removed, or null for a plain quote.
+ */
+export function splitCallout(children: ReactNode): { kind: CalloutKind; body: ReactNode } | null {
+  const items = Children.toArray(children);
+  const at = items.findIndex(isValidElement);
+  if (at === -1) return null;
+  const first = items[at] as ReactElement<{ children?: ReactNode }>;
+  const inner = Children.toArray(first.props.children);
+  const lead = inner[0];
+  if (typeof lead !== 'string') return null;
+  const match = CALLOUT_MARKER.exec(lead);
+  if (!match) return null;
+
+  const rest = lead.slice(match[0].length);
+  if (rest) inner[0] = rest;
+  else inner.shift();
+  items[at] = cloneElement(first, undefined, ...inner);
+  return { kind: match[1].toLowerCase() as CalloutKind, body: items };
+}
+
+/** Remote images load on render, which lets untrusted text trigger network requests. Show a link instead. */
+const REMOTE_IMAGE = /^https?:/i;
+
+const components: Components = {
+  blockquote: ({ children }) => {
+    const callout = splitCallout(children);
+    if (!callout) return <blockquote>{children}</blockquote>;
+    return (
+      <div role="note" className={cn('md-callout', `md-callout-${callout.kind}`)}>
+        <span className="md-callout-title">{CALLOUT_TITLES[callout.kind]}</span>
+        {callout.body}
+      </div>
+    );
+  },
+  img: ({ src, alt }) => {
+    if (typeof src !== 'string' || !src) return null;
+    if (REMOTE_IMAGE.test(src)) {
+      return (
+        <a href={src} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
+          {alt ? `Image: ${alt}` : 'Open image'}
+        </a>
+      );
+    }
+    return <img src={src} alt={alt ?? ''} className="max-w-full rounded-md" />;
+  },
+};
+
 export function Markdown({ children, className }: MarkdownProps) {
   return (
-    <div className={cn('markdown-body break-words text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0', className)}>
-      <ReactMarkdown
-        components={{
-          p: ({ children: c }) => <p className="mb-2 leading-relaxed">{c}</p>,
-          h1: ({ children: c }) => <h1 className="text-lg font-bold mb-2 mt-3">{c}</h1>,
-          h2: ({ children: c }) => <h2 className="text-base font-bold mb-2 mt-3">{c}</h2>,
-          h3: ({ children: c }) => <h3 className="text-sm font-semibold mb-1.5 mt-2">{c}</h3>,
-          ul: ({ children: c }) => <ul className="list-disc pl-5 mb-2 space-y-0.5">{c}</ul>,
-          ol: ({ children: c }) => <ol className="list-decimal pl-5 mb-2 space-y-0.5">{c}</ol>,
-          li: ({ children: c }) => <li className="leading-relaxed">{c}</li>,
-          blockquote: ({ children: c }) => (
-            <blockquote className="border-l-2 border-primary/40 pl-3 my-2 text-muted-foreground italic">{c}</blockquote>
-          ),
-          hr: () => <hr className="my-3 border-border" />,
-          strong: ({ children: c }) => <strong className="font-semibold">{c}</strong>,
-          pre: ({ children: c, node }) => {
-            const fence = readFence(node);
-            const highlighted = fence ? highlightCode(fence.text, fence.language) : null;
-            return (
-              <pre className="bg-muted/60 border border-border rounded-md px-3 py-2 overflow-x-auto text-xs my-2">
-                {fence ? (
-                  <code className={cn('font-mono', highlighted && 'hljs')}>{highlighted ?? fence.text}</code>
-                ) : c}
-              </pre>
-            );
-          },
-          code: ({ children: c }) => (
-            <code className="bg-muted/60 px-1 py-0.5 rounded text-xs font-mono">{c}</code>
-          ),
-          a: ({ href, children: c }) => (
-            <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2 hover:text-primary/80">{c}</a>
-          ),
-          table: ({ children: c }) => (
-            <div className="overflow-x-auto my-2">
-              <table className="min-w-full text-xs border border-border rounded">{c}</table>
-            </div>
-          ),
-          th: ({ children: c }) => <th className="border border-border px-2 py-1 bg-muted/40 font-semibold text-left">{c}</th>,
-          td: ({ children: c }) => <td className="border border-border px-2 py-1">{c}</td>,
-        }}
-      >
-        {children}
-      </ReactMarkdown>
-    </div>
+    <Streamdown
+      mode="static"
+      plugins={PLUGINS}
+      components={components}
+      className={cn(
+        'markdown-body break-words text-foreground space-y-2 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0',
+        className,
+      )}
+    >
+      {children}
+    </Streamdown>
   );
 }

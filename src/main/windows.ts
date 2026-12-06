@@ -1,6 +1,7 @@
-import { BrowserWindow, screen, ipcMain, nativeImage, app } from "electron";
+import { BrowserWindow, screen, ipcMain, nativeImage, app, shell } from "electron";
 import * as path from "node:path";
 import { BRAND } from '../brand';
+import { isSafeExternalUrl } from './external-url';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_NAME: string;
@@ -12,6 +13,22 @@ function getAppIcon() {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Links in rendered markdown must open in the user's browser, never in a new app window,
+ * and the app window itself must never navigate away from the bundled UI.
+ */
+function routeLinksToSystemBrowser(win: BrowserWindow) {
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isSafeExternalUrl(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event, url) => {
+    if (url === win.webContents.getURL()) return;
+    event.preventDefault();
+    if (isSafeExternalUrl(url)) void shell.openExternal(url);
+  });
 }
 
 let mainWindow: BrowserWindow | null = null;
@@ -42,6 +59,8 @@ export function createMainWindow() {
       preload: path.join(__dirname, "preload.js"),
     },
   });
+
+  routeLinksToSystemBrowser(mainWindow);
 
   if (process.platform === "darwin" && icon) {
     app.dock?.setIcon(icon);
@@ -101,6 +120,7 @@ export function createThoughtsWindow() {
     },
   });
 
+  routeLinksToSystemBrowser(thoughtsWindow);
   thoughtsWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
