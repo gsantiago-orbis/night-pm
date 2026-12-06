@@ -46,6 +46,7 @@ typings/
 .pnpm
 .pnpm-store/
 .npm
+.pnpm-store/
 
 # Optional eslint cache
 .eslintcache
@@ -92,3 +93,4 @@ typings/
 
 # Electron-Forge
 out/
+dist/
