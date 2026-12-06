@@ -1,5 +1,6 @@
 import { createOpencode } from '@opencode-ai/sdk';
 import type { AIProvider, StartSessionOpts, MessageCallback, SessionInfo } from './types';
+import { BRAND } from '../../brand';
 
 export interface OpenCodeConfig {
   provider: string;
@@ -193,7 +194,7 @@ export function createOpenCodeProvider(getConfig: () => Promise<OpenCodeConfig>)
 
       let sessionId: string;
       try {
-        const title = opts.initialPrompt.slice(0, 80) || 'Night PM Session';
+        const title = opts.initialPrompt.slice(0, 80) || `${BRAND.displayName} Session`;
         const created = await client.session.create({
           body: { title },
         } as never);

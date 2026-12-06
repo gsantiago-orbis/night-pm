@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import type { SecretKey } from './keychain';
 import { ALL_SECRET_KEYS, loadSecrets, setSecret } from './keychain';
 import type { ProviderId } from './providers/types';
+import { BRAND } from '../brand';
 
 // ─── Secret path helpers (single place for "what is a secret" + where it lives) ───
 // SecretKey is the path as string, e.g. 'claude.anthropicApiKey' → ['claude', 'anthropicApiKey']
@@ -186,7 +187,7 @@ let diskCached: PersistedSettings | null = null;
 
 /** Path to the JSON settings file in the app userData directory. */
 function getSettingsPath(): string {
-  return path.join(app.getPath('userData'), 'night-pm-settings.json');
+  return path.join(app.getPath('userData'), BRAND.settingsFile);
 }
 
 function migrateDiskV1(parsed: Record<string, unknown>): PersistedSettings {

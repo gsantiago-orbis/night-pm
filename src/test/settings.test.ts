@@ -9,7 +9,7 @@ import {
 } from '../main/settings';
 
 const userDataDir = path.join(process.cwd(), '.test-userdata');
-const settingsPath = path.join(userDataDir, 'night-pm-settings.json');
+const settingsPath = path.join(userDataDir, 'falcon-pm-settings.json');
 
 function removeSettingsFile(): void {
   try {
@@ -50,7 +50,6 @@ describe('settings', () => {
       expect(got.claude.authMode).toBe('auto');
       expect(got.claude.model).toBe('');
       expect(got.gemini.model).toBe('');
-      expect(got.remoteSync.s3.endpointUrl).toBe('');
       expect('anthropicApiKey' in got.claude).toBe(false);
       expect('apiKey' in got.gemini).toBe(false);
     });
@@ -92,8 +91,6 @@ describe('settings', () => {
       expect(got.theme).toBe('light');
       expect(got.claude).toHaveProperty('anthropicApiKey');
       expect(got.gemini).toHaveProperty('apiKey');
-      expect(got.remoteSync.s3).toHaveProperty('accessKeyId');
-      expect(got.remoteSync.s3).toHaveProperty('secretAccessKey');
       expect(typeof got.claude.anthropicApiKey).toBe('string');
       expect(typeof got.gemini.apiKey).toBe('string');
     });

@@ -1,16 +1,16 @@
 # AI Provider Configuration
 
-Night PM supports four AI providers. This document covers how to set up and configure each one.
+FalconPM supports four AI providers. This document covers how to set up and configure each one.
 
 ## Choosing a Provider
 
-On first launch, Night PM detects which AI CLIs are installed and shows a provider selection dialog. You can change your provider at any time in **Settings > Provider**.
+On first launch, FalconPM detects which AI CLIs are installed and shows a provider selection dialog. You can change your provider at any time in **Settings > Provider**.
 
 Each provider has its own configuration section with independent API keys, models, and options. Switching providers doesn't lose your configuration -- it's all saved per-provider.
 
 ## Authentication Modes
 
-All providers support an "auto" mode where Night PM uses whatever authentication your CLI already has configured. You only need to set API keys in Night PM settings if you want to override the CLI's default authentication.
+All providers support an "auto" mode where FalconPM uses whatever authentication your CLI already has configured. You only need to set API keys in FalconPM settings if you want to override the CLI's default authentication.
 
 ## Claude (Anthropic)
 
@@ -18,7 +18,7 @@ All providers support an "auto" mode where Night PM uses whatever authentication
 
 ### Prerequisites
 
-Claude Code CLI must be accessible. The Claude Agent SDK is bundled with Night PM, but it spawns the Claude Code executable internally.
+Claude Code CLI must be accessible. The Claude Agent SDK is bundled with FalconPM, but it spawns the Claude Code executable internally.
 
 Install Claude Code: [docs.anthropic.com](https://docs.anthropic.com/en/docs/claude-code/overview)
 
@@ -56,11 +56,11 @@ Uses whatever authentication your Claude CLI already has configured. No addition
 
 ### MCP Integration
 
-Claude uses an in-process MCP server via the SDK's `createSdkMcpServer()`. All 28+ Night PM tools are available automatically. No external configuration needed.
+Claude uses an in-process MCP server via the SDK's `createSdkMcpServer()`. All 28+ FalconPM tools are available automatically. No external configuration needed.
 
 The MCP server receives the active project path and root path, enabling tools like `project_list` and `project_set_active` to work.
 
-Additional project-specific MCP servers can be defined in `.nightpm/mcp.json`.
+Additional project-specific MCP servers can be defined in `.falconpm/mcp.json`.
 
 ## Gemini (Google)
 
@@ -99,7 +99,7 @@ The key is passed as `GEMINI_API_KEY` environment variable when spawning the CLI
 
 ### MCP Integration
 
-Gemini CLI supports MCP via SSE. Night PM runs an MCP server on `http://127.0.0.1:7777/sse` automatically. Add it to `~/.gemini/settings.json` — see [MCP Tools > Gemini CLI](MCP_TOOLS.md#gemini-cli) for the config.
+Gemini CLI supports MCP via SSE. FalconPM runs an MCP server on `http://127.0.0.1:7877/sse` automatically. Add it to `~/.gemini/settings.json` — see [MCP Tools > Gemini CLI](MCP_TOOLS.md#gemini-cli) for the config.
 
 ## Codex (OpenAI)
 
@@ -133,7 +133,7 @@ Verify: `codex --version`
 
 ### MCP Integration
 
-Codex supports MCP via SSE. Night PM runs an MCP server on `http://127.0.0.1:7777/sse` automatically. See [MCP Tools](MCP_TOOLS.md#using-with-external-apps) for config examples.
+Codex supports MCP via SSE. FalconPM runs an MCP server on `http://127.0.0.1:7877/sse` automatically. See [MCP Tools](MCP_TOOLS.md#using-with-external-apps) for config examples.
 
 ## OpenCode
 
@@ -160,11 +160,11 @@ Verify: `opencode --version`
 
 ### MCP Integration
 
-OpenCode supports MCP via SSE. Night PM runs an MCP server on `http://127.0.0.1:7777/sse` automatically. See [MCP Tools](MCP_TOOLS.md#using-with-external-apps) for config examples.
+OpenCode supports MCP via SSE. FalconPM runs an MCP server on `http://127.0.0.1:7877/sse` automatically. See [MCP Tools](MCP_TOOLS.md#using-with-external-apps) for config examples.
 
 ## Provider Detection
 
-On startup, Night PM checks for each CLI:
+On startup, FalconPM checks for each CLI:
 
 | Provider | Detection Method |
 |----------|-----------------|
@@ -173,11 +173,11 @@ On startup, Night PM checks for each CLI:
 | Codex | Runs `which codex` |
 | OpenCode | Runs `which opencode` |
 
-If the selected provider is not available, Night PM shows the provider selection dialog again.
+If the selected provider is not available, FalconPM shows the provider selection dialog again.
 
 ## MCP Tools Reference
 
-Night PM exposes 28+ MCP tools across these categories:
+FalconPM exposes 28+ MCP tools across these categories:
 
 ### Calendar Tools
 - `calendar_list_events` -- List all events
@@ -203,8 +203,8 @@ Night PM exposes 28+ MCP tools across these categories:
 - `thought_add` -- Record a thought
 
 ### Project Tools
-- `project_info` -- Read project.nipm and info.md
-- `project_info_update` -- Update project.nipm (name, description, whoAmI, tags)
+- `project_info` -- Read project.fpm and info.md
+- `project_info_update` -- Update project.fpm (name, description, whoAmI, tags)
 - `project_list` -- Recursive project tree discovery
 - `project_set_active` -- Switch active project
 

@@ -1,14 +1,14 @@
-# Contributing to Night PM
+# Contributing to FalconPM
 
-Thank you for your interest in contributing to Night PM. This document explains how to get involved, what we expect from contributions, and the design philosophy that guides every decision in this project.
+Thank you for your interest in contributing to FalconPM. This document explains how to get involved, what we expect from contributions, and the design philosophy that guides every decision in this project.
 
 ## Design Philosophy
 
-Night PM is built on three principles. Every feature, PR, and design decision must align with them.
+FalconPM is built on three principles. Every feature, PR, and design decision must align with them.
 
 ### 1. Ready
 
-When someone opens Night PM, it should be ready to use. No multi-step wizards. No "create an account" flows. No "configure your workspace" dialogs that stand between the user and doing their work.
+When someone opens FalconPM, it should be ready to use. No multi-step wizards. No "create an account" flows. No "configure your workspace" dialogs that stand between the user and doing their work.
 
 The first-run experience is one question: "Which AI provider do you want to use?" After that, the app is ready.
 
@@ -25,14 +25,14 @@ We can't do everything and that's okay. Features must be simple, concise, and se
 
 ### 3. Opinionated
 
-Night PM is opinionated and sticks to its core principles:
+FalconPM is opinionated and sticks to its core principles:
 
-**Night PM is a Brainless App.**
+**FalconPM is a Brainless App.**
 
 - We do NOT run any inference. Zero. The app is a thin UI layer on top of an AI engine (Claude, Gemini, Codex, OpenCode). Users bring their own AI CLI and their own API keys. They don't pay us for LLM usage.
 - **All features are MCP tools.** Every capability (add contact, create todo, schedule event, add idea, generate standup, discover projects) is exposed as a Model Context Protocol tool. The AI engine calls these tools. The app visualizes the results.
-- **All elements are files.** Projects are folders identified by `project.nipm`. Todos, calendar events, contacts, thoughts, ideas, and secrets are JSON files. Documents are Markdown. There are no proprietary databases. This is intentional: AI engines can read and write files directly without needing a custom tool for every possible file operation. AI CLIs are already good at that.
-- **The user or the AI engine makes the decisions.** Night PM does not decide what to do with a thought. It sends the thought to the AI engine, the AI engine decides whether it's a contact, a task, an idea, a secret, or a note, and Night PM renders the result.
+- **All elements are files.** Projects are folders identified by `project.fpm`. Todos, calendar events, contacts, thoughts, ideas, and secrets are JSON files. Documents are Markdown. There are no proprietary databases. This is intentional: AI engines can read and write files directly without needing a custom tool for every possible file operation. AI CLIs are already good at that.
+- **The user or the AI engine makes the decisions.** FalconPM does not decide what to do with a thought. It sends the thought to the AI engine, the AI engine decides whether it's a contact, a task, an idea, a secret, or a note, and FalconPM renders the result.
 
 When evaluating a feature request or PR, ask:
 
@@ -95,7 +95,7 @@ Open an issue with the `feature` label. Before writing, check that your idea ali
 
 1. The problem you're solving
 2. How it would work from the user's perspective (not implementation details)
-3. Why it belongs in Night PM (vs. being handled by the AI engine)
+3. Why it belongs in FalconPM (vs. being handled by the AI engine)
 
 ### Submitting Code
 
@@ -108,13 +108,13 @@ Open an issue with the `feature` label. Before writing, check that your idea ali
 ### PR Guidelines
 
 - **One concern per PR.** Don't bundle a bug fix with a new feature.
-- **No unnecessary dependencies.** Night PM is lightweight. Every dependency is a maintenance burden.
+- **No unnecessary dependencies.** FalconPM is lightweight. Every dependency is a maintenance burden.
 - **Match existing patterns.** Look at how existing components are structured before creating new ones. We use shadcn/ui primitives, Phosphor icons, and Tailwind CSS.
 - **Don't add comments that narrate code.** Comments should explain *why*, not *what*. The code should be self-explanatory.
 
 ## Architecture Overview
 
-Night PM is an Electron app with three layers:
+FalconPM is an Electron app with three layers:
 
 ```
 Renderer (React)  <-->  Main Process (Node.js)  <-->  AI Engine (external CLI)
@@ -128,10 +128,10 @@ Renderer (React)  <-->  Main Process (Node.js)  <-->  AI Engine (external CLI)
 ### Key Concepts
 
 - **Provider**: An AI engine adapter (Claude, Gemini, Codex, OpenCode). Each implements the `AIProvider` interface in `src/main/providers/`.
-- **Engine**: The orchestrator (`src/main/engine.ts`) that delegates to the active provider based on settings. Loads project context from `project.nipm` and injects it into every conversation.
+- **Engine**: The orchestrator (`src/main/engine.ts`) that delegates to the active provider based on settings. Loads project context from `project.fpm` and injects it into every conversation.
 - **MCP Tools**: The 28+ tools exposed via `src/main/mcp-tools.ts` (in-process for Claude) and `src/main/mcp-http.ts` (HTTP/SSE for external apps).
-- **Project**: A filesystem folder identified by a `project.nipm` file. Projects can be nested.
-- **Thought**: A user input that gets sent to the AI engine with the Night PM system prompt. The AI decides what to do with it.
+- **Project**: A filesystem folder identified by a `project.fpm` file. Projects can be nested.
+- **Thought**: A user input that gets sent to the AI engine with the FalconPM system prompt. The AI decides what to do with it.
 - **Doc Chat**: An AI chat panel within the markdown editor that provides the current document as context.
 
 ### Adding a New Provider
@@ -176,7 +176,7 @@ night-pm/
         Calendar/                     # CalendarView (month/week/day) + AllCalendarsView
         Ideas/                        # IdeasView (card-based)
         Secrets/                      # SecretsView (private notes)
-        ProjectInfo/                  # ProjectInfoView (project.nipm editor)
+        ProjectInfo/                  # ProjectInfoView (project.fpm editor)
         Editor/                       # MarkdownEditor + DocChatPanel
         Settings/                     # SettingsPanel (autosave)
         ...

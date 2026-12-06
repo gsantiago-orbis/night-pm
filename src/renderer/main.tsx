@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './global.css';
+import { BRAND } from '../brand';
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -15,7 +16,7 @@ class ErrorBoundary extends React.Component<
     if (this.state.error) {
       return (
         <div style={{ padding: 40, color: '#ef4444', fontFamily: 'monospace', fontSize: 14, background: '#0b1120', height: '100%' }}>
-          <h2 style={{ color: '#e2e8f0' }}>Night PM crashed</h2>
+          <h2 style={{ color: '#e2e8f0' }}>{BRAND.displayName} crashed</h2>
           <pre style={{ whiteSpace: 'pre-wrap', marginTop: 16 }}>{this.state.error.message}</pre>
           <pre style={{ whiteSpace: 'pre-wrap', marginTop: 8, opacity: 0.6, fontSize: 12 }}>{this.state.error.stack}</pre>
         </div>

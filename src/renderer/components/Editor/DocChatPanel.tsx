@@ -35,7 +35,7 @@ export function DocChatPanel({ filePath, onClose }: DocChatPanelProps) {
 
   useEffect(() => {
     const cleanups = [
-      window.nightAPI.ai.onMessage((msg: AIMessage) => {
+      window.appAPI.ai.onMessage((msg: AIMessage) => {
         setEntries((prev) => {
           const last = prev[prev.length - 1];
           if (last?.role === 'assistant') {
@@ -44,7 +44,7 @@ export function DocChatPanel({ filePath, onClose }: DocChatPanelProps) {
           return [...prev, { id: ++entryId, role: 'assistant', blocks: [msg] }];
         });
       }),
-      window.nightAPI.ai.onProgress((msg: AIMessage) => {
+      window.appAPI.ai.onProgress((msg: AIMessage) => {
         setEntries((prev) => {
           const last = prev[prev.length - 1];
           if (last?.role === 'assistant') {
@@ -53,7 +53,7 @@ export function DocChatPanel({ filePath, onClose }: DocChatPanelProps) {
           return [...prev, { id: ++entryId, role: 'assistant', blocks: [msg] }];
         });
       }),
-      window.nightAPI.ai.onDone((result: AIResult) => {
+      window.appAPI.ai.onDone((result: AIResult) => {
         setLoading(false);
         setLastResult(result);
       }),
@@ -70,15 +70,15 @@ export function DocChatPanel({ filePath, onClose }: DocChatPanelProps) {
     setEntries((prev) => [...prev, { id: ++entryId, role: 'user', blocks: [{ type: 'text', text }] }]);
 
     if (hasConversation) {
-      await window.nightAPI.ai.thoughtFollowup(text, filePath);
+      await window.appAPI.ai.thoughtFollowup(text, filePath);
     } else {
-      await window.nightAPI.ai.thought(text, filePath);
+      await window.appAPI.ai.thought(text, filePath);
       setHasConversation(true);
     }
   }
 
   function handleAbort() {
-    window.nightAPI.ai.abort(filePath);
+    window.appAPI.ai.abort(filePath);
     setLoading(false);
   }
 
@@ -86,7 +86,7 @@ export function DocChatPanel({ filePath, onClose }: DocChatPanelProps) {
     setEntries([]);
     setHasConversation(false);
     setLastResult(null);
-    window.nightAPI.ai.abort(filePath);
+    window.appAPI.ai.abort(filePath);
   }
 
   const fileName = filePath.split('/').pop() ?? 'document';

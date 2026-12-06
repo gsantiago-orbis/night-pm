@@ -1,14 +1,14 @@
 # Architecture
 
-This document describes the technical architecture of Night PM for contributors who want to understand how the pieces fit together.
+This document describes the technical architecture of FalconPM for contributors who want to understand how the pieces fit together.
 
 ## Overview
 
-Night PM is an Electron app with three processes:
+FalconPM is an Electron app with three processes:
 
 1. **Main Process** (Node.js) -- manages windows, IPC, settings, AI provider connections, and MCP tools.
 2. **Renderer Process** (React) -- the UI. Communicates with the main process exclusively through IPC via the preload bridge.
-3. **AI Engine** (external) -- an AI CLI (Claude Code, Gemini CLI, Codex, or OpenCode) that Night PM spawns or connects to as a subprocess.
+3. **AI Engine** (external) -- an AI CLI (Claude Code, Gemini CLI, Codex, or OpenCode) that FalconPM spawns or connects to as a subprocess.
 
 ```
 +-----------------------+         +----------------------+
@@ -44,11 +44,11 @@ All data is stored as plain files in the project directory. There is no database
 
 ### Project Structure
 
-A folder is a project if and only if it contains a `project.nipm` file.
+A folder is a project if and only if it contains a `project.fpm` file.
 
 ```
 my-project/
-  project.nipm          # Project identity (JSON)
+  project.fpm          # Project identity (JSON)
   info.md               # Project description, Markdown
   calendar.json         # Array of CalendarEvent objects
   todos.json            # Array of Todo objects
@@ -59,7 +59,7 @@ my-project/
   docs/                 # Markdown documents
     meeting-notes.md
     design-spec.md
-  .nightpm/             # Night PM config (optional)
+  .falconpm/             # FalconPM config (optional)
     AGENT.md            # Shared AI instructions
     CLAUDE.md           # Claude-specific instructions
     GEMINI.md           # Gemini-specific instructions
@@ -69,7 +69,7 @@ my-project/
 
 ### Data Schemas
 
-**ProjectInfo (project.nipm)**
+**ProjectInfo (project.fpm)**
 ```json
 { "name": "string", "description": "string", "whoAmI": "string", "created": "ISO8601", "tags": ["string"] }
 ```
@@ -106,7 +106,7 @@ my-project/
 
 ## Project Identity and Context
 
-The `project.nipm` file serves as the project identifier. When a project is active, `engine.ts` reads this file and prepends the project context (name, description, whoAmI, tags) to every AI conversation's system prompt -- thoughts, console, and document chat sessions alike.
+The `project.fpm` file serves as the project identifier. When a project is active, `engine.ts` reads this file and prepends the project context (name, description, whoAmI, tags) to every AI conversation's system prompt -- thoughts, console, and document chat sessions alike.
 
 This means the AI always knows which project it's working on and what role the user plays.
 
@@ -116,7 +116,7 @@ Projects can be nested arbitrarily (e.g., "Company" containing "Product A" and "
 
 ## Provider System
 
-The provider system is the core abstraction that lets Night PM work with multiple AI engines.
+The provider system is the core abstraction that lets FalconPM work with multiple AI engines.
 
 ### Interface
 
@@ -139,7 +139,7 @@ interface AIProvider {
 
 1. Initializes all four providers with their async config getters.
 2. Reads `settings.provider` to determine which one is active.
-3. Loads project context from `project.nipm` and project instructions (AGENT.md + provider override).
+3. Loads project context from `project.fpm` and project instructions (AGENT.md + provider override).
 4. Optionally appends document context for doc-chat sessions.
 5. Delegates `startConversation`, `sendFollowup`, `stopConversation`, and `listSessions` to the active provider.
 
@@ -149,7 +149,7 @@ interface AIProvider {
 User types thought
        |
        v
-ThoughtsOverlay calls window.nightAPI.ai.thought(text)
+ThoughtsOverlay calls window.appAPI.ai.thought(text)
        |
        v
 preload.ts -> ipcRenderer.invoke('ai:thought', text)
@@ -247,17 +247,17 @@ All AI channels use the `ai:` prefix. Filesystem uses `fs:`. Settings use `setti
 
 ## MCP Integration
 
-Night PM exposes its features as MCP tools in two ways:
+FalconPM exposes its features as MCP tools in two ways:
 
 1. **In-process** (Claude only): `src/main/mcp-tools.ts` uses `createSdkMcpServer()` from the Claude Agent SDK to create an in-process MCP server that gets passed directly to `query()`. The server accepts `projectPath`, optional `rootPath` (for project scanning), and optional `setActiveProject` callback.
 
-2. **HTTP/SSE server**: `src/main/mcp-http.ts` starts an HTTP server on localhost (default port 7777) when the app launches. It uses the standard `@modelcontextprotocol/sdk` SSE transport, so any MCP-compatible app (Claude Desktop, Cursor, Windsurf, Gemini CLI, etc.) can connect via the SSE endpoint. The server dynamically resolves the current active project path, so tool calls always operate on the project selected in Night PM. Connection configs are available in **Settings > MCP Server**.
+2. **HTTP/SSE server**: `src/main/mcp-http.ts` starts an HTTP server on localhost (default port 7877) when the app launches. It uses the standard `@modelcontextprotocol/sdk` SSE transport, so any MCP-compatible app (Claude Desktop, Cursor, Windsurf, Gemini CLI, etc.) can connect via the SSE endpoint. The server dynamically resolves the current active project path, so tool calls always operate on the project selected in FalconPM. Connection configs are available in **Settings > MCP Server**.
 
 ## Settings and Autosave
 
-Settings are stored in `<userData>/night-pm-settings.json`. API keys are encrypted on disk via Electron's `safeStorage` API (uses macOS Keychain, Windows DPAPI, or libsecret on Linux under the hood).
+Settings are stored in `<userData>/falcon-pm-settings.json`. API keys are encrypted on disk via Electron's `safeStorage` API (uses macOS Keychain, Windows DPAPI, or libsecret on Linux under the hood).
 
-The SettingsPanel uses immediate autosave: every change to a setting immediately calls `window.nightAPI.settings.set()`. For AGENT.md and provider override `.md` files, writes happen on `onBlur` (when the textarea loses focus) since these are larger payloads hitting the filesystem.
+The SettingsPanel uses immediate autosave: every change to a setting immediately calls `window.appAPI.settings.set()`. For AGENT.md and provider override `.md` files, writes happen on `onBlur` (when the textarea loses focus) since these are larger payloads hitting the filesystem.
 
 A subtle "Auto-saved" indicator flashes in the header to confirm persistence.
 

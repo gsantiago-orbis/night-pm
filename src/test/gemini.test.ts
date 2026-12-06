@@ -124,7 +124,7 @@ describe('Gemini Provider', () => {
   it('provider.startSession: captures messages through callback', async () => {
     if (!cliAvailable) return;
 
-    const provider = createGeminiProvider(() => ({
+    const provider = createGeminiProvider(async () => ({
       apiKey: API_KEY,
       model: '',
     }));
@@ -155,7 +155,7 @@ describe('Gemini Provider', () => {
   it('mapGeminiOutput: test common output shapes', async () => {
     // Import the actual module to test mapping in isolation
     const mod = await import('../main/providers/gemini');
-    const provider = mod.createGeminiProvider(() => ({ apiKey: '', model: '' }));
+    const provider = mod.createGeminiProvider(async () => ({ apiKey: '', model: '' }));
     expect(provider.id).toBe('gemini');
 
     // We can't easily test mapGeminiOutput directly since it's not exported,

@@ -40,12 +40,12 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --color-night-accent: #3b82f6;
-  --color-night-accent2: #60a5fa;
-  --color-night-green: #10b981;
-  --color-night-red: #ef4444;
-  --color-night-yellow: #f59e0b;
-  --color-night-peach: #f97316;
+  --color-tone-accent: #3b82f6;
+  --color-tone-accent2: #60a5fa;
+  --color-tone-green: #10b981;
+  --color-tone-red: #ef4444;
+  --color-tone-yellow: #f59e0b;
+  --color-tone-peach: #f97316;
 
   --animate-breathe: breathe 8s ease-in-out infinite;
   --animate-float: float 15s ease-in-out infinite;

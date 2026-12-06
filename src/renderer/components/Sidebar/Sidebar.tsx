@@ -6,6 +6,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useAppStore } from '../../store';
 import { FileTree } from './FileTree';
 import { useTheme } from '../../hooks/useTheme';
+import { BRAND } from '../../../brand';
 
 interface SidebarProps {
   onOpenSettings: () => void;
@@ -26,43 +27,43 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
   const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
-    window.nightAPI.settings.get().then((settings) => {
+    window.appAPI.settings.get().then((settings) => {
       if (settings.lastProjectPath && !rootPath) {
         setRootPath(settings.lastProjectPath);
         refreshTree(settings.lastProjectPath);
       }
       if (settings.selectedProjectPath) {
         setSelectedProject(settings.selectedProjectPath);
-        window.nightAPI.app.setActiveProject(settings.selectedProjectPath);
+        window.appAPI.app.setActiveProject(settings.selectedProjectPath);
       }
     });
   }, []);
 
   useEffect(() => {
     if (!rootPath) return;
-    window.nightAPI.fs.watchDir(rootPath);
-    const cleanup = window.nightAPI.fs.onDirChanged(() => {
+    window.appAPI.fs.watchDir(rootPath);
+    const cleanup = window.appAPI.fs.onDirChanged(() => {
       refreshTree(rootPath);
     });
     return () => {
-      window.nightAPI.fs.unwatchDir(rootPath);
+      window.appAPI.fs.unwatchDir(rootPath);
       cleanup();
     };
   }, [rootPath]);
 
   // Sync store when active project changes from main (e.g. via MCP project_set_active)
   useEffect(() => {
-    const unsubscribe = window.nightAPI.app.onActiveProjectChanged((projectPath) => {
+    const unsubscribe = window.appAPI.app.onActiveProjectChanged((projectPath) => {
       setSelectedProject(projectPath);
     });
     return unsubscribe;
   }, []);
 
   async function handleOpenDirectory() {
-    const dirPath = await window.nightAPI.dialog.openDirectory();
+    const dirPath = await window.appAPI.dialog.openDirectory();
     if (dirPath) {
       setRootPath(dirPath);
-      await window.nightAPI.settings.set({ lastProjectPath: dirPath });
+      await window.appAPI.settings.set({ lastProjectPath: dirPath });
       await refreshTree(dirPath);
     }
   }
@@ -71,7 +72,7 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
     const target = dirPath || rootPath;
     if (!target) return;
     try {
-      const entries = await window.nightAPI.fs.readDir(target);
+      const entries = await window.appAPI.fs.readDir(target);
       setFileTree(entries);
     } catch (err) {
       console.error('Failed to read directory:', err);
@@ -82,16 +83,16 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
     if (!newProjectName.trim()) return;
     let targetPath = rootPath;
     if (!targetPath) {
-      const dirPath = await window.nightAPI.dialog.openDirectory();
+      const dirPath = await window.appAPI.dialog.openDirectory();
       if (!dirPath) return;
       targetPath = dirPath;
       setRootPath(dirPath);
-      await window.nightAPI.settings.set({ lastProjectPath: dirPath });
+      await window.appAPI.settings.set({ lastProjectPath: dirPath });
     }
     try {
-      const projectPath = await window.nightAPI.project.scaffold(targetPath, newProjectName.trim());
+      const projectPath = await window.appAPI.project.scaffold(targetPath, newProjectName.trim());
       setSelectedProject(projectPath);
-      await window.nightAPI.app.setActiveProject(projectPath);
+      await window.appAPI.app.setActiveProject(projectPath);
       setNewProjectName('');
       setShowNewProject(false);
       await refreshTree(targetPath);
@@ -106,7 +107,7 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
     <div className="h-full bg-sidebar flex flex-col border-r border-sidebar-border">
       <div className="p-3 flex items-center gap-2 border-b border-sidebar-border">
         <span className="text-sm font-semibold text-sidebar-foreground flex-1 truncate">
-          {rootPath ? rootPath.split('/').pop() : 'Night PM'}
+          {rootPath ? rootPath.split('/').pop() : BRAND.displayName}
         </span>
         {rootPath && (
           <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => refreshTree()} title="Refresh">

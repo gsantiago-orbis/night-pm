@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createProjectMcpServer } from '../main/providers/claude';
 import { createMcpContext, requireProject, tools } from '../main/tool-handlers';
 import { scanProjectTree } from '../main/utils';
+import { BRAND } from '../brand';
 
 const testDir = path.join(process.cwd(), '.test-mcp-tools');
 
@@ -29,11 +30,11 @@ describe('claude-tools', () => {
       expect(result).toEqual([]);
     });
 
-    it('returns project entry when directory has project.nipm', async () => {
+    it('returns project entry when directory has the project file', async () => {
       const projectDir = path.join(testDir, 'has-project');
       await fs.mkdir(projectDir, { recursive: true });
       await fs.writeFile(
-        path.join(projectDir, 'project.nipm'),
+        path.join(projectDir, BRAND.projectFile),
         JSON.stringify({ name: 'Test Project', description: 'A test' }),
         'utf-8',
       );
@@ -46,11 +47,11 @@ describe('claude-tools', () => {
       expect(Array.isArray((project as { children?: unknown[] }).children)).toBe(true);
     });
 
-    it('ignores directories without project.nipm unless they contain projects', async () => {
-      const noNipm = path.join(testDir, 'no-nipm');
-      await fs.mkdir(noNipm, { recursive: true });
+    it('ignores directories without the project file unless they contain projects', async () => {
+      const noProjectFile = path.join(testDir, 'no-project-file');
+      await fs.mkdir(noProjectFile, { recursive: true });
       const result = await scanProjectTree(testDir);
-      const asPath = result.find((r) => (r as { path?: string }).path === noNipm);
+      const asPath = result.find((r) => (r as { path?: string }).path === noProjectFile);
       expect(asPath).toBeUndefined();
     });
   });

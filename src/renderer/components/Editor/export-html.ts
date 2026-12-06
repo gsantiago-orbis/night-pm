@@ -197,7 +197,7 @@ export async function replaceIframesWithScreenshots(html: string): Promise<strin
       const heightMatch = m[0].match(/height="(\d+)"/);
       const w = widthMatch ? parseInt(widthMatch[1], 10) : 800;
       const h = heightMatch ? parseInt(heightMatch[1], 10) : 400;
-      const dataUri = await window.nightAPI.export.captureUrl(url, w, h);
+      const dataUri = await window.appAPI.export.captureUrl(url, w, h);
       return { fullMatch: m[0], url, dataUri };
     }),
   );

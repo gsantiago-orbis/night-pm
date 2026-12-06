@@ -10,6 +10,7 @@ import { getShellPath } from '../detect-providers';
 import { createMcpContext, tools } from '../tool-handlers';
 import { scanProjectTree } from '../utils';
 import type { AIProvider, MessageCallback, StartSessionOpts } from './types';
+import { BRAND } from '../../brand';
 
 interface ProjectMcpOptions {
   projectPath: string;
@@ -33,7 +34,7 @@ export function createProjectMcpServer(opts: ProjectMcpOptions) {
   });
 
   return createSdkMcpServer({
-    name: 'night-pm',
+    name: BRAND.slug,
     version: '1.0.0',
     tools: Object.entries(tools).map(([name, t]) => {
       return tool(name, t.description, t.schema, async (args: unknown) =>
@@ -250,7 +251,7 @@ function makeUserMessage(text: string, sessionId: string): SDKUserMessage {
 function loadProjectMcpServers(projectPath: string): Record<string, unknown> {
   try {
     const raw = fs.readFileSync(
-      path.join(projectPath, ".nightpm", "mcp.json"),
+      path.join(projectPath, BRAND.projectDir, "mcp.json"),
       "utf-8",
     );
     return JSON.parse(raw).servers || {};
@@ -265,7 +266,7 @@ function loadProjectAgents(
   try {
     return JSON.parse(
       fs.readFileSync(
-        path.join(projectPath, ".nightpm", "agents.json"),
+        path.join(projectPath, BRAND.projectDir, "agents.json"),
         "utf-8",
       ),
     );
@@ -322,7 +323,7 @@ export function createClaudeProvider(
       const agents = loadProjectAgents(opts.projectPath);
 
       const mergedMcpServers: Record<string, unknown> = {
-        "night-pm": mcpServer,
+        [BRAND.slug]: mcpServer,
         ...projectMcpServers,
       };
 

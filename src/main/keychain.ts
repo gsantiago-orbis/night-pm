@@ -1,6 +1,7 @@
 import { app, safeStorage } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { BRAND } from '../brand';
 
 /** Single source of truth for all keychain keys; add new secrets here only. */
 export const ALL_SECRET_KEYS = [
@@ -13,7 +14,7 @@ export const ALL_SECRET_KEYS = [
 export type SecretKey = (typeof ALL_SECRET_KEYS)[number];
 
 function getSecretsPath(): string {
-  return path.join(app.getPath('userData'), 'night-pm-secrets.enc');
+  return path.join(app.getPath('userData'), BRAND.secretsFile);
 }
 
 function loadStore(): Record<string, string> {

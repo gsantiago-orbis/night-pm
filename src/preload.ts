@@ -9,7 +9,7 @@ function onIpc(channel: string, callback: (...args: unknown[]) => void) {
   };
 }
 
-contextBridge.exposeInMainWorld("nightAPI", {
+contextBridge.exposeInMainWorld("appAPI", {
   app: {
     setActiveProject: (p: string) =>
       ipcRenderer.invoke("app:setActiveProject", p),

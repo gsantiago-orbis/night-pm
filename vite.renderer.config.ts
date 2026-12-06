@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import path from 'node:path';
+import { BRAND } from './src/brand';
 
 export default defineConfig(async () => {
   const { default: react } = await (Function(
@@ -11,7 +12,21 @@ export default defineConfig(async () => {
   )() as Promise<typeof import('@tailwindcss/vite')>);
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        // Fills %BRAND_*% placeholders in index.html from src/brand.ts
+        name: 'brand-html',
+        transformIndexHtml: {
+          order: 'pre' as const,
+          handler: (html: string) =>
+            html
+              .replaceAll('%BRAND_DISPLAY_NAME%', BRAND.displayName)
+              .replaceAll('%BRAND_THEME_KEY%', BRAND.themeStorageKey),
+        },
+      },
+    ],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src/renderer'),

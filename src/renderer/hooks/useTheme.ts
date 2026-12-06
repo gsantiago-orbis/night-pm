@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
+import { BRAND } from '../../brand';
 
 type Theme = 'light' | 'dark';
 
-const STORAGE_KEY = 'night-pm-theme';
+const STORAGE_KEY = BRAND.themeStorageKey;
 
 function getInitialTheme(): Theme {
   try {
@@ -29,8 +30,8 @@ export function useTheme() {
 
   // On mount, reconcile localStorage with the persisted app setting as a fallback.
   useEffect(() => {
-    if (!window.nightAPI) return;
-    window.nightAPI.settings.get().then((settings) => {
+    if (!window.appAPI) return;
+    window.appAPI.settings.get().then((settings) => {
       const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
       // Only use the settings value if localStorage has nothing.
       if (!stored && (settings.theme === 'light' || settings.theme === 'dark')) {
@@ -49,7 +50,7 @@ export function useTheme() {
     setThemeState(t);
     localStorage.setItem(STORAGE_KEY, t);
     // Persist to app settings so it survives a fresh profile.
-    window.nightAPI?.settings.set({ theme: t }).catch(() => {});
+    window.appAPI?.settings.set({ theme: t }).catch(() => {});
   }, []);
 
   const toggleTheme = useCallback(() => {

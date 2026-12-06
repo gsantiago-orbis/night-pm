@@ -1,5 +1,6 @@
 import { BrowserWindow, screen, ipcMain, nativeImage, app } from "electron";
 import * as path from "node:path";
+import { BRAND } from '../brand';
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_NAME: string;
@@ -32,7 +33,7 @@ export function createMainWindow() {
     height: 900,
     minWidth: 800,
     minHeight: 600,
-    title: "Night PM",
+    title: BRAND.displayName,
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 12, y: 10 },
     backgroundColor: "#0b1120",
@@ -43,7 +44,7 @@ export function createMainWindow() {
   });
 
   if (process.platform === "darwin" && icon) {
-    app.dock.setIcon(icon);
+    app.dock?.setIcon(icon);
   }
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {

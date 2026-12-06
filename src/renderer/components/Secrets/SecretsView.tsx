@@ -18,7 +18,7 @@ export function SecretsView({ file }: Props) {
 
   const saveSecrets = useCallback(async (updated: Secret[]) => {
     setSecrets(updated);
-    await window.nightAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
+    await window.appAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
   }, [file.path]);
 
   function handleAdd(text: string) {

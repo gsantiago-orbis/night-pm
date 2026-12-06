@@ -1,3 +1,4 @@
+import { BRAND } from '../brand';
 import type { AIMessage, AIResult, MessageCallback } from '../main/providers/types';
 
 export interface CapturedMessages {
@@ -79,5 +80,5 @@ export function printCapture(label: string, capture: CapturedMessages) {
   console.log('');
 }
 
-export const TEST_PROMPT = 'Say exactly: "Hello from Night PM test". Nothing else.';
+export const TEST_PROMPT = `Say exactly: "Hello from ${BRAND.displayName} test". Nothing else.`;
 export const TEST_PROJECT_PATH = process.cwd();

@@ -68,7 +68,7 @@ export function MediaInsertDialog({ open, type, onClose, onInsert }: MediaInsert
   }, [url, onInsert, onClose]);
 
   const handleBrowseFile = useCallback(async () => {
-    const filePath = await window.nightAPI.dialog.openFile(IMAGE_FILTERS);
+    const filePath = await window.appAPI.dialog.openFile(IMAGE_FILTERS);
     if (filePath) {
       setUrl(filePath);
     }

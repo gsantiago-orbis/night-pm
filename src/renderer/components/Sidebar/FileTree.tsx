@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback } from 'react';
 import {
   CaretRight,
   CaretDown,
@@ -27,16 +27,17 @@ import { Input } from '@/components/ui/input';
 import { useAppStore } from '../../store';
 import { cn } from '@/lib/utils';
 import type { DirEntry } from '../../types';
+import { BRAND } from '../../../brand';
 
 const SPECIAL_ICONS: Record<string, React.ReactNode> = {
-  'calendar.json': <CalendarBlank size={14} className="text-night-peach" weight="duotone" />,
-  'todos.json': <CheckSquare size={14} className="text-night-green" weight="duotone" />,
+  'calendar.json': <CalendarBlank size={14} className="text-tone-peach" weight="duotone" />,
+  'todos.json': <CheckSquare size={14} className="text-tone-green" weight="duotone" />,
   'contacts.json': <Users size={14} className="text-primary" weight="duotone" />,
-  'thoughts.json': <Brain size={14} className="text-night-accent2" weight="duotone" />,
-  'ideas.json': <Lightbulb size={14} className="text-night-yellow" weight="duotone" />,
+  'thoughts.json': <Brain size={14} className="text-tone-accent2" weight="duotone" />,
+  'ideas.json': <Lightbulb size={14} className="text-tone-yellow" weight="duotone" />,
   'secrets.json': <Lock size={14} className="text-muted-foreground" weight="duotone" />,
-  'standup.json': <Megaphone size={14} className="text-night-accent2" weight="duotone" />,
-  'project.nipm': <ProjectorScreenChart size={14} className="text-primary" weight="duotone" />,
+  'standup.json': <Megaphone size={14} className="text-tone-accent2" weight="duotone" />,
+  [BRAND.projectFile]: <ProjectorScreenChart size={14} className="text-primary" weight="duotone" />,
 };
 
 function getFileIcon(name: string) {
@@ -52,7 +53,7 @@ interface FileTreeProps {
   onRefresh: () => void;
 }
 
-export function FileTree({ entries, depth, basePath, onRefresh }: FileTreeProps) {
+export function FileTree({ entries, depth, onRefresh }: FileTreeProps) {
   return (
     <div>
       {entries.map((entry) => (
@@ -88,7 +89,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
     if (!entry.isDirectory) return;
     if (!expanded) {
       try {
-        const entries = await window.nightAPI.fs.readDir(entry.path);
+        const entries = await window.appAPI.fs.readDir(entry.path);
         setChildren(entries);
       } catch (err) {
         console.error('Failed to read dir:', err);
@@ -102,7 +103,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
       await toggleExpand();
     } else {
       try {
-        const content = await window.nightAPI.fs.readFile(entry.path);
+        const content = await window.appAPI.fs.readFile(entry.path);
         openFile({ path: entry.path, name: entry.name, content });
       } catch (err) {
         console.error('Failed to read file:', err);
@@ -113,7 +114,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
   async function handleDoubleClick() {
     if (entry.isDirectory) {
       setSelectedProject(entry.path);
-      await window.nightAPI.app.setActiveProject(entry.path);
+      await window.appAPI.app.setActiveProject(entry.path);
     }
   }
 
@@ -126,8 +127,8 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
 
   async function handleDelete() {
     setMenuOpen(false);
-    if (entry.isDirectory) await window.nightAPI.fs.deleteDir(entry.path);
-    else await window.nightAPI.fs.deleteFile(entry.path);
+    if (entry.isDirectory) await window.appAPI.fs.deleteDir(entry.path);
+    else await window.appAPI.fs.deleteFile(entry.path);
     onRefresh();
   }
 
@@ -135,7 +136,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
     if (!renameTo.trim() || renameTo === entry.name) { setRenaming(false); return; }
     const parentDir = entry.path.substring(0, entry.path.lastIndexOf('/'));
     try {
-      await window.nightAPI.fs.rename(entry.path, `${parentDir}/${renameTo}`);
+      await window.appAPI.fs.rename(entry.path, `${parentDir}/${renameTo}`);
       setRenaming(false);
       onRefresh();
     } catch (err) { console.error('Failed to rename:', err); }
@@ -148,7 +149,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
     setNewItemName('');
     if (!expanded) {
       try {
-        const entries = await window.nightAPI.fs.readDir(entry.path);
+        const entries = await window.appAPI.fs.readDir(entry.path);
         setChildren(entries);
       } catch (err) {
         console.error('Failed to read dir:', err);
@@ -161,19 +162,19 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
     if (!newItemName.trim() || !creating) { setCreating(null); return; }
     try {
       if (creating === 'file') {
-        await window.nightAPI.fs.createFile(`${entry.path}/${newItemName}`, '');
+        await window.appAPI.fs.createFile(`${entry.path}/${newItemName}`, '');
       } else if (creating === 'doc') {
         const docName = newItemName.endsWith('.md') ? newItemName : `${newItemName}.md`;
         const title = newItemName.replace(/\.md$/, '');
-        await window.nightAPI.fs.createFile(`${entry.path}/${docName}`, `# ${title}\n\n`);
+        await window.appAPI.fs.createFile(`${entry.path}/${docName}`, `# ${title}\n\n`);
       } else if (creating === 'folder') {
-        await window.nightAPI.fs.createDir(`${entry.path}/${newItemName}`);
+        await window.appAPI.fs.createDir(`${entry.path}/${newItemName}`);
       } else if (creating === 'project') {
-        const projectPath = await window.nightAPI.project.scaffold(entry.path, newItemName);
+        const projectPath = await window.appAPI.project.scaffold(entry.path, newItemName);
         setSelectedProject(projectPath);
-        await window.nightAPI.app.setActiveProject(projectPath);
+        await window.appAPI.app.setActiveProject(projectPath);
       }
-      setChildren(await window.nightAPI.fs.readDir(entry.path));
+      setChildren(await window.appAPI.fs.readDir(entry.path));
     } catch (err) {
       console.error(`Failed to create ${creating}:`, err);
     }
@@ -183,7 +184,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
   const refreshChildren = useCallback(async () => {
     if (entry.isDirectory && expanded) {
       try {
-        const entries = await window.nightAPI.fs.readDir(entry.path);
+        const entries = await window.appAPI.fs.readDir(entry.path);
         setChildren(entries);
       } catch (err) {
         console.error('Failed to refresh children:', err);
@@ -215,9 +216,9 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
             {isSelectedProject ? (
               <Crosshair size={14} className="text-primary shrink-0" weight="bold" />
             ) : expanded ? (
-              <FolderOpen size={14} className="text-night-yellow shrink-0" weight="duotone" />
+              <FolderOpen size={14} className="text-tone-yellow shrink-0" weight="duotone" />
             ) : (
-              <Folder size={14} className="text-night-yellow shrink-0" weight="duotone" />
+              <Folder size={14} className="text-tone-yellow shrink-0" weight="duotone" />
             )}
           </>
         ) : (
@@ -249,7 +250,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
         >
           {entry.isDirectory && !isSelectedProject && (
             <>
-              <DropdownMenuItem onClick={() => { setMenuOpen(false); setSelectedProject(entry.path); window.nightAPI.app.setActiveProject(entry.path); }}>
+              <DropdownMenuItem onClick={() => { setMenuOpen(false); setSelectedProject(entry.path); window.appAPI.app.setActiveProject(entry.path); }}>
                 <Crosshair size={14} className="mr-2" /> Set as Active Project
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -282,7 +283,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
               ) : creating === 'file' ? (
                 <File size={14} className="text-muted-foreground shrink-0" />
               ) : (
-                <Folder size={14} className="text-night-yellow shrink-0" weight="duotone" />
+                <Folder size={14} className="text-tone-yellow shrink-0" weight="duotone" />
               )}
               <Input
                 value={newItemName}

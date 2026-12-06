@@ -4,8 +4,9 @@ import * as http from 'node:http';
 import * as net from 'node:net';
 import { createMcpContext, tools } from './tool-handlers';
 import { scanProjectTree } from './utils';
+import { BRAND } from '../brand';
 
-const DEFAULT_PORT = 7777;
+const DEFAULT_PORT = BRAND.mcpDefaultPort;
 const PORT_RANGE = 100;
 
 let httpServer: http.Server | null = null;
@@ -33,7 +34,7 @@ function createMcpServerInstance(
   getRootPath: () => string | null,
   setActiveProject?: (p: string) => void,
 ): McpServer {
-  const server = new McpServer({ name: 'night-pm', version: '1.0.0' });
+  const server = new McpServer({ name: BRAND.slug, version: '1.0.0' });
 
   // Context resolved per tool call so project_set_active updates are visible to subsequent tools.
   const ctx = () => createMcpContext({
@@ -97,7 +98,7 @@ export async function startMcpHttpServer(
 
     if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'ok', name: 'night-pm', version: '1.0.0', connections: transports.size }));
+      res.end(JSON.stringify({ status: 'ok', name: BRAND.slug, version: '1.0.0', connections: transports.size }));
       return;
     }
 

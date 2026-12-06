@@ -197,7 +197,7 @@ export interface ProviderAvailability {
   description: string;
 }
 
-export interface NightAPI {
+export interface AppAPI {
   app: {
     setActiveProject: (projectPath: string) => Promise<void>;
     onActiveProjectChanged: (callback: (projectPath: string) => void) => () => void;
@@ -271,6 +271,6 @@ export interface NightAPI {
 
 declare global {
   interface Window {
-    nightAPI: NightAPI;
+    appAPI: AppAPI;
   }
 }

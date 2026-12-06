@@ -50,7 +50,7 @@ export function EditorBubbleMenu({ editor }: EditorBubbleMenuProps) {
   return (
     <BubbleMenu
       editor={editor}
-      tippyOptions={{ duration: 150, placement: 'top', maxWidth: 'none' }}
+      options={{ placement: 'top' }}
       className="flex items-center gap-0.5 rounded-lg border border-border bg-popover p-1 shadow-xl"
     >
       <ToolBtn

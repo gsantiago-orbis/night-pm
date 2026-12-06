@@ -9,6 +9,7 @@ import { ProjectInfoView } from '../ProjectInfo/ProjectInfoView';
 import { IdeasView } from '../Ideas/IdeasView';
 import { SecretsView } from '../Secrets/SecretsView';
 import { StandupView } from '../Standups/StandupView';
+import { BRAND } from '../../../brand';
 
 function getViewType(filePath: string): string {
   const name = filePath.split('/').pop() || '';
@@ -19,7 +20,7 @@ function getViewType(filePath: string): string {
   if (name === 'ideas.json') return 'ideas';
   if (name === 'secrets.json') return 'secrets';
   if (name === 'standup.json') return 'standup';
-  if (name === 'project.nipm') return 'project-info';
+  if (name === BRAND.projectFile) return 'project-info';
   if (name.endsWith('.md')) return 'markdown';
   return 'plain';
 }

@@ -1,14 +1,14 @@
-# Night PM
+# FalconPM
 
 A brainless product management app that sits on top of AI engines.
 
-Night PM is a lightweight, file-based productivity system for managing products, organizing todos, and capturing thoughts as they come. It runs zero inference -- all intelligence comes from whichever AI CLI you bring (Claude, Gemini, Codex, or OpenCode). Every feature is an MCP tool, every piece of data is a plain file.
+FalconPM is a lightweight, file-based productivity system for managing products, organizing todos, and capturing thoughts as they come. It runs zero inference -- all intelligence comes from whichever AI CLI you bring (Claude, Gemini, Codex, or OpenCode). Every feature is an MCP tool, every piece of data is a plain file.
 
-## Why Night PM?
+## Why FalconPM?
 
-Most PM tools lock your data in proprietary databases and charge for AI features on top. Night PM takes the opposite approach:
+Most PM tools lock your data in proprietary databases and charge for AI features on top. FalconPM takes the opposite approach:
 
-- **No inference, no LLM costs.** Night PM is a UI and toolset. You bring your own AI engine (Claude Code, Gemini CLI, Codex, OpenCode) and your own API keys.
+- **No inference, no LLM costs.** FalconPM is a UI and toolset. You bring your own AI engine (Claude Code, Gemini CLI, Codex, OpenCode) and your own API keys.
 - **Everything is a file.** Projects are folders. Todos, calendar events, contacts, and thoughts are JSON files. Documents are Markdown. AI engines can read and write them directly.
 - **All features are MCP tools.** Every action (add a contact, create a todo, schedule an event) is exposed as an MCP tool that any compatible AI CLI can call.
 
@@ -23,7 +23,7 @@ Most PM tools lock your data in proprietary databases and charge for AI features
 - **Ideas board** for half-baked thoughts (card-based with tags)
 - **Secrets vault** for private notes (never used in document generation)
 - **Standups** -- ask the AI to generate a standup summary from recent tasks and events
-- **Project identity** (`project.nipm`) -- defines project name, description, your role, and tags; injected into every AI conversation
+- **Project identity** (`project.fpm`) -- defines project name, description, your role, and tags; injected into every AI conversation
 - **Nested project discovery** -- AI can discover all projects in your directory tree and switch between them
 - **Markdown editor** (TipTap) with an AI chat side panel for document editing assistance
 - **Multi-provider support** -- switch between Claude, Gemini, Codex, and OpenCode from settings
@@ -55,17 +55,17 @@ npm install
 npm start
 ```
 
-On first launch, Night PM detects which AI CLIs are available and prompts you to choose a default provider.
+On first launch, FalconPM detects which AI CLIs are available and prompts you to choose a default provider.
 
 ### Create a Project
 
 1. Click **Open** in the sidebar and select a directory, or click **+ New Project** to scaffold one.
 2. You can also right-click any folder in the file tree and select **New Doc**, **New File**, **New Folder**, or **New Project**. Names are entered inline in the tree (no popup dialog).
-3. A project is identified by its `project.nipm` file and contains these files:
+3. A project is identified by its `project.fpm` file and contains these files:
 
 ```
 my-project/
-  project.nipm         # Project identity (name, description, whoAmI, tags)
+  project.fpm         # Project identity (name, description, whoAmI, tags)
   info.md              # Project context (Markdown)
   calendar.json        # Events (with recurring event support)
   todos.json           # Tasks
@@ -94,7 +94,7 @@ You type a thought
    Plain JSON files on disk
         |
         v
-   Night PM renders the views
+   FalconPM renders the views
 ```
 
 ### Example: Capturing a new contact
@@ -120,7 +120,7 @@ You type a thought
 
 ## AI Providers
 
-Night PM supports four AI providers. Each one has its own configuration section in Settings.
+FalconPM supports four AI providers. Each one has its own configuration section in Settings.
 
 | Provider | MCP Support | Session Resume | Multi-turn |
 |----------|-------------|----------------|------------|
@@ -133,7 +133,7 @@ Switch providers from **Settings > Provider**.
 
 ## MCP Tools
 
-Night PM exposes 28+ MCP tools for AI engines to manage project data:
+FalconPM exposes 28+ MCP tools for AI engines to manage project data:
 
 ### Calendar
 | Tool | Description |
@@ -169,7 +169,7 @@ Night PM exposes 28+ MCP tools for AI engines to manage project data:
 ### Project
 | Tool | Description |
 |------|-------------|
-| `project_info` | Read project info from project.nipm and info.md |
+| `project_info` | Read project info from project.fpm and info.md |
 | `project_info_update` | Update project identity (name, description, whoAmI, tags) |
 | `project_list` | List all available projects (recursive tree with nested projects) |
 | `project_set_active` | Set the active project by path |
@@ -195,7 +195,7 @@ Night PM exposes 28+ MCP tools for AI engines to manage project data:
 
 ### MCP Server (HTTP/SSE)
 
-Night PM automatically starts an MCP server on `http://127.0.0.1:7777/sse` when the app launches. Any MCP-compatible app can connect to it over SSE — no separate install or build step.
+FalconPM automatically starts an MCP server on `http://127.0.0.1:7777/sse` when the app launches. Any MCP-compatible app can connect to it over SSE — no separate install or build step.
 
 Go to **Settings > MCP Server** to see the status, port, and copy-pastable configs for Claude Desktop, Cursor, Windsurf, and others.
 
@@ -204,7 +204,7 @@ Example config for Claude Desktop (`claude_desktop_config.json`):
 ```json
 {
   "mcpServers": {
-    "night-pm": {
+    "falcon-pm": {
       "url": "http://127.0.0.1:7777/sse"
     }
   }
@@ -213,9 +213,9 @@ Example config for Claude Desktop (`claude_desktop_config.json`):
 
 If port 7777 is in use, the server picks the next available port. Check Settings for the actual URL.
 
-## Project Identity (`project.nipm`)
+## Project Identity (`project.fpm`)
 
-Each project has a `project.nipm` file (JSON with custom extension) that identifies it:
+Each project has a `project.fpm` file (JSON with custom extension) that identifies it:
 
 ```json
 {
@@ -234,7 +234,7 @@ The `whoAmI` field tells the AI who you are in the context of this project, so i
 Each project can include instructions that get prepended to the AI's system prompt:
 
 ```
-my-project/.nightpm/
+my-project/.falconpm/
   AGENT.md       # Shared instructions (all providers)
   CLAUDE.md      # Claude-specific override
   GEMINI.md      # Gemini-specific override
@@ -246,7 +246,7 @@ The shared `AGENT.md` is loaded first, then the provider-specific file (if it ex
 
 ## Testing
 
-Night PM includes integration tests for every AI provider using [Vitest](https://vitest.dev/).
+FalconPM includes integration tests for every AI provider using [Vitest](https://vitest.dev/).
 
 ```bash
 npm test              # Run all tests
@@ -346,3 +346,24 @@ We welcome contributions. Please read [CONTRIBUTING.md](docs/CONTRIBUTING.md) be
 ## License
 
 [MIT](LICENSE)
+
+## Rebranding
+
+Every name-derived value comes from one file, `brand.json`, read through `src/brand.ts` (`BRAND`). To rename the app:
+
+1. Edit `brand.json`.
+2. Run `npm run brand:sync` (updates `name` and `productName` in `package.json`, which cannot import code).
+3. Replace the icons in `public/images/` (`icon.icns`, `icon.png`, `icon.svg`, `logo.svg`).
+
+| Variable | Used for |
+|----------|----------|
+| `displayName` | Window title, dialogs, prompts, alt text, macOS app name, settings folder |
+| `wordmark` | Two-tone logotype on the welcome screen |
+| `slug` | MCP server name and config keys; base of the settings, secrets and theme keys |
+| `channel` | Release channel; `packageName` is `slug-channel` (npm name, executable) |
+| `bundleId` | macOS bundle identifier |
+| `projectFile`, `projectDir` | Project identity file and per-project config folder |
+| `mcpDefaultPort` | First port the local MCP server tries |
+| `repo` | GitHub release publisher target |
+
+`npm run brand:check` fails if `package.json` has drifted from `brand.json`. Do not hardcode the app name anywhere else.

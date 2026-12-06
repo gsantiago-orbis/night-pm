@@ -35,7 +35,7 @@ export function IdeasView({ file }: Props) {
 
   const saveIdeas = useCallback(async (updated: Idea[]) => {
     setIdeas(updated);
-    await window.nightAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
+    await window.appAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
   }, [file.path]);
 
   function handleSave(title: string, description: string, tags: string[]) {
@@ -63,7 +63,7 @@ export function IdeasView({ file }: Props) {
     <div className="h-full flex flex-col p-4 overflow-auto">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <Lightbulb size={20} className="text-night-yellow" weight="duotone" />
+          <Lightbulb size={20} className="text-tone-yellow" weight="duotone" />
           <h2 className="text-lg font-semibold text-foreground">Ideas</h2>
         </div>
         <div className="flex items-center gap-2">

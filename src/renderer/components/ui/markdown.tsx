@@ -26,7 +26,7 @@ export function Markdown({ children, className }: MarkdownProps) {
           pre: ({ children: c }) => (
             <pre className="bg-muted/60 border border-border rounded-md px-3 py-2 overflow-x-auto text-xs my-2">{c}</pre>
           ),
-          code: ({ children: c, node, ...rest }) => {
+          code: ({ children: c, node }) => {
             const isInline = !node?.properties?.className;
             if (isInline) {
               return <code className="bg-muted/60 px-1 py-0.5 rounded text-xs font-mono">{c}</code>;

@@ -66,9 +66,9 @@ export function ThoughtsListView({ file }: ThoughtsListViewProps) {
                   <span className="text-[10px] text-muted-foreground">{format(parseISO(t.createdOn), 'MMM d, yyyy h:mm a')}</span>
                   {t.actionsTriggered.length > 0 && (
                     <div className="flex items-center gap-1">
-                      <Lightning size={10} className="text-night-yellow" weight="fill" />
+                      <Lightning size={10} className="text-tone-yellow" weight="fill" />
                       {t.actionsTriggered.map((action, ai) => (
-                        <Badge key={ai} variant="outline" className="text-[10px] text-night-yellow border-night-yellow/30">{action}</Badge>
+                        <Badge key={ai} variant="outline" className="text-[10px] text-tone-yellow border-tone-yellow/30">{action}</Badge>
                       ))}
                     </div>
                   )}

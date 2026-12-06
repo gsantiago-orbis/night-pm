@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-Night PM exposes all of its data management capabilities as Model Context Protocol (MCP) tools. This means any AI CLI that supports MCP can manage your project data.
+FalconPM exposes all of its data management capabilities as Model Context Protocol (MCP) tools. This means any AI CLI that supports MCP can manage your project data.
 
 ## Overview
 
@@ -156,11 +156,11 @@ Read the project's `info.md` file for context.
 
 ## Using with External Apps
 
-Night PM automatically starts an MCP server on `http://127.0.0.1:7777/sse` when the app launches. Any MCP-compatible tool can connect via SSE. Check **Settings > MCP Server** for the actual URL and ready-to-copy configs.
+FalconPM automatically starts an MCP server on `http://127.0.0.1:7877/sse` when the app launches. Any MCP-compatible tool can connect via SSE. Check **Settings > MCP Server** for the actual URL and ready-to-copy configs.
 
 ### Claude Code (in-app)
 
-Night PM's MCP tools are automatically available when using Claude as the provider (via in-process SDK server). No configuration needed.
+FalconPM's MCP tools are automatically available when using Claude as the provider (via in-process SDK server). No configuration needed.
 
 ### Claude Desktop
 
@@ -169,8 +169,8 @@ Add to `claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
-    "night-pm": {
-      "url": "http://127.0.0.1:7777/sse"
+    "falcon-pm": {
+      "url": "http://127.0.0.1:7877/sse"
     }
   }
 }
@@ -183,8 +183,8 @@ Add to `.cursor/mcp.json`:
 ```json
 {
   "mcpServers": {
-    "night-pm": {
-      "url": "http://127.0.0.1:7777/sse"
+    "falcon-pm": {
+      "url": "http://127.0.0.1:7877/sse"
     }
   }
 }
@@ -195,8 +195,8 @@ Add to `.cursor/mcp.json`:
 ```json
 {
   "mcpServers": {
-    "night-pm": {
-      "serverUrl": "http://127.0.0.1:7777/sse"
+    "falcon-pm": {
+      "serverUrl": "http://127.0.0.1:7877/sse"
     }
   }
 }
@@ -209,8 +209,8 @@ Add to `~/.gemini/settings.json`:
 ```json
 {
   "mcpServers": {
-    "night-pm": {
-      "url": "http://127.0.0.1:7777/sse"
+    "falcon-pm": {
+      "url": "http://127.0.0.1:7877/sse"
     }
   }
 }
@@ -221,7 +221,7 @@ Add to `~/.gemini/settings.json`:
 Any MCP client that supports SSE can connect to:
 
 ```
-http://127.0.0.1:7777/sse
+http://127.0.0.1:7877/sse
 ```
 
-If port 7777 is in use, Night PM picks the next available port. Check **Settings > MCP Server** for the actual URL.
+If port 7877 is in use, FalconPM picks the next available port. Check **Settings > MCP Server** for the actual URL.

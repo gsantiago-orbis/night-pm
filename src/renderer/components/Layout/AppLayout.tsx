@@ -13,6 +13,7 @@ import { ProviderSetupDialog } from '../ProviderSetup/ProviderSetupDialog';
 import { useAppStore } from '../../store';
 import type { ProviderAvailability, ProviderId } from '../../types';
 import { logoUrl } from '../../assets';
+import { BRAND } from '../../../brand';
 
 type OverlayPanel = 'settings' | 'console' | 'all-calendars' | 'all-todos' | null;
 
@@ -25,19 +26,19 @@ export function AppLayout() {
   const [providerList, setProviderList] = useState<ProviderAvailability[]>([]);
 
   useEffect(() => {
-    const cleanup = window.nightAPI.window.onFullscreenChanged(setIsFullscreen);
+    const cleanup = window.appAPI.window.onFullscreenChanged(setIsFullscreen);
     return cleanup;
   }, []);
 
   useEffect(() => {
     (async () => {
       const [settings, providers] = await Promise.all([
-        window.nightAPI.settings.get(),
-        window.nightAPI.ai.detectProviders(),
+        window.appAPI.settings.get(),
+        window.appAPI.ai.detectProviders(),
       ]);
       setProviderList(providers);
 
-      const hasProvider = settings.provider && settings.provider !== '';
+      const hasProvider = Boolean(settings.provider);
       const selectedAvailable = providers.find((p) => p.id === settings.provider)?.available;
       if (!hasProvider || !selectedAvailable) {
         setShowProviderSetup(true);
@@ -46,7 +47,7 @@ export function AppLayout() {
   }, []);
 
   async function handleProviderSelected(providerId: ProviderId) {
-    await window.nightAPI.settings.set({ provider: providerId });
+    await window.appAPI.settings.set({ provider: providerId });
     setShowProviderSetup(false);
   }
 
@@ -105,18 +106,18 @@ function WelcomeScreen() {
     <div className="relative h-full flex flex-col items-center justify-center overflow-hidden bg-background">
       <div className="absolute inset-0 z-0 pointer-events-none">
         <div className="absolute top-[10%] left-[10%] w-[50vw] h-[50vw] rounded-full bg-primary/5 blur-[120px] mix-blend-screen animate-float" />
-        <div className="absolute bottom-[10%] right-[10%] w-[45vw] h-[45vw] rounded-full bg-night-accent2/5 blur-[100px] mix-blend-screen animate-float" style={{ animationDelay: '-7s' }} />
+        <div className="absolute bottom-[10%] right-[10%] w-[45vw] h-[45vw] rounded-full bg-tone-accent2/5 blur-[100px] mix-blend-screen animate-float" style={{ animationDelay: '-7s' }} />
         <div className="absolute top-[30%] left-[50%] w-[40vw] h-[40vw] -translate-x-1/2 rounded-full bg-muted/40 blur-[80px] mix-blend-screen animate-breathe" />
       </div>
 
       <div className="relative z-10 flex flex-col items-center gap-8">
         <div className="flex items-center justify-center w-24 h-24 rounded-[2rem] bg-gradient-to-br from-muted/80 to-background/50 border border-border shadow-2xl backdrop-blur-md">
-        <img src={logoUrl} alt="Night PM" className="w-14 h-14 opacity-90 dark:invert" draggable={false} />
+        <img src={logoUrl} alt={BRAND.displayName} className="w-14 h-14 opacity-90 dark:invert" draggable={false} />
         </div>
-        
+
         <div className="text-center space-y-3">
           <h1 className="text-5xl font-light tracking-[0.2em] text-foreground">
-            NIGHT <span className="font-medium text-primary">PM</span>
+            {BRAND.wordmark[0]} <span className="font-medium text-primary">{BRAND.wordmark[1]}</span>
           </h1>
           <p className="text-sm text-muted-foreground/80 font-light tracking-wide">
             Calm Product Management

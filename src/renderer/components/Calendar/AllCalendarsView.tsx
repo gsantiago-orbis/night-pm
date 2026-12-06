@@ -22,11 +22,11 @@ export function AllCalendarsView({ onClose }: Props) {
   async function scanCalendars(dir: string): Promise<CalendarEvent[]> {
     const all: CalendarEvent[] = [];
     try {
-      const entries = await window.nightAPI.fs.readDir(dir);
+      const entries = await window.appAPI.fs.readDir(dir);
       for (const entry of entries) {
         if (entry.isFile && entry.name === 'calendar.json') {
           try {
-            const raw = await window.nightAPI.fs.readFile(entry.path);
+            const raw = await window.appAPI.fs.readFile(entry.path);
             const events: CalendarEvent[] = JSON.parse(raw);
             const projectName = dir.split('/').pop() || 'Unknown';
             for (const evt of events) {

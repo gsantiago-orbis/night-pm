@@ -23,7 +23,7 @@ export function ProjectInfoView({ file }: Props) {
 
   const save = useCallback(async (updated: ProjectInfo) => {
     setInfo(updated);
-    await window.nightAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
+    await window.appAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
   }, [file.path]);
 
   function addTag() {

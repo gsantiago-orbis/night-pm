@@ -94,7 +94,7 @@ export function CalendarView({ file, extraEvents, projectLabel }: CalendarViewPr
 
   const saveEvents = useCallback(async (newEvents: CalendarEvent[]) => {
     setEvents(newEvents);
-    await window.nightAPI.fs.writeFile(file.path, JSON.stringify(newEvents, null, 2));
+    await window.appAPI.fs.writeFile(file.path, JSON.stringify(newEvents, null, 2));
   }, [file.path]);
 
   function handleAddEvent(data: Omit<CalendarEvent, 'id' | 'createdOn'>) {

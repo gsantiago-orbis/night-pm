@@ -35,7 +35,7 @@ describe('OpenCode Provider', () => {
       return;
     }
 
-    const provider = createOpenCodeProvider(() => ({
+    const provider = createOpenCodeProvider(async () => ({
       provider: 'anthropic',
       apiKey: '',
       model: 'anthropic/claude-3-5-sonnet',

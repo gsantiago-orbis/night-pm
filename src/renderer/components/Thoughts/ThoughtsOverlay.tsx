@@ -16,7 +16,7 @@ interface ChatEntry {
 
 let entryId = 0;
 
-function hideWindow() { window.nightAPI.ai.hide(); }
+function hideWindow() { window.appAPI.ai.hide(); }
 
 function flattenProjects(entries: ProjectEntry[]): { name: string; path: string }[] {
   const result: { name: string; path: string }[] = [];
@@ -55,14 +55,14 @@ export function ThoughtsOverlay() {
   }, []);
 
   useEffect(() => {
-    window.nightAPI.project.list().then((tree) => {
+    window.appAPI.project.list().then((tree) => {
       setProjects(flattenProjects(tree));
     });
   }, []);
 
   useEffect(() => {
     const cleanups = [
-      window.nightAPI.ai.onMessage((msg: AIMessage) => {
+      window.appAPI.ai.onMessage((msg: AIMessage) => {
         setEntries((prev) => {
           const last = prev[prev.length - 1];
           if (last?.role === 'assistant') {
@@ -71,7 +71,7 @@ export function ThoughtsOverlay() {
           return [...prev, { id: ++entryId, role: 'assistant', blocks: [msg] }];
         });
       }),
-      window.nightAPI.ai.onProgress((msg: AIMessage) => {
+      window.appAPI.ai.onProgress((msg: AIMessage) => {
         setEntries((prev) => {
           const last = prev[prev.length - 1];
           if (last?.role === 'assistant') {
@@ -80,7 +80,7 @@ export function ThoughtsOverlay() {
           return [...prev, { id: ++entryId, role: 'assistant', blocks: [msg] }];
         });
       }),
-      window.nightAPI.ai.onDone((result: AIResult) => {
+      window.appAPI.ai.onDone((result: AIResult) => {
         setIsProcessing(false);
         setLastResult(result);
       }),
@@ -164,9 +164,9 @@ export function ThoughtsOverlay() {
     setLastResult(null);
 
     if (hasConversation) {
-      await window.nightAPI.ai.thoughtFollowup(text);
+      await window.appAPI.ai.thoughtFollowup(text);
     } else {
-      await window.nightAPI.ai.thought(text, undefined, projectOverride?.path);
+      await window.appAPI.ai.thought(text, undefined, projectOverride?.path);
       setHasConversation(true);
     }
   }, [input, isProcessing, hasConversation, taggedProject]);
@@ -176,7 +176,7 @@ export function ThoughtsOverlay() {
     setHasConversation(false);
     setLastResult(null);
     setTaggedProject(null);
-    window.nightAPI.ai.abort();
+    window.appAPI.ai.abort();
   }
 
   return (
@@ -190,7 +190,7 @@ export function ThoughtsOverlay() {
           </Button>
         )}
         {isProcessing && (
-          <Button variant="ghost" size="xs" className="text-[10px] gap-1 text-destructive" onClick={() => window.nightAPI.ai.abort()}>
+          <Button variant="ghost" size="xs" className="text-[10px] gap-1 text-destructive" onClick={() => window.appAPI.ai.abort()}>
             <Stop size={10} /> Stop
           </Button>
         )}
@@ -354,7 +354,7 @@ export function MessageBlock({ block, isUser, debug }: { block: AIMessage; isUse
 
   if (block.type === 'tool_result') {
     return (
-      <div className={cn('text-[11px] px-3 py-1 rounded', block.isError ? 'text-destructive bg-destructive/10' : 'text-night-green bg-night-green/10')}>
+      <div className={cn('text-[11px] px-3 py-1 rounded', block.isError ? 'text-destructive bg-destructive/10' : 'text-tone-green bg-tone-green/10')}>
         {block.output}
       </div>
     );

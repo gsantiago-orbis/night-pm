@@ -14,8 +14,8 @@ interface TodoItemProps {
 
 const STATUS_CONFIG = {
   created: { icon: Circle, color: 'text-primary', bg: 'bg-primary/10', label: 'To Do' },
-  blocked: { icon: WarningCircle, color: 'text-night-yellow', bg: 'bg-night-yellow/10', label: 'Blocked' },
-  done: { icon: CheckCircle, color: 'text-night-green', bg: 'bg-night-green/10', label: 'Done' },
+  blocked: { icon: WarningCircle, color: 'text-tone-yellow', bg: 'bg-tone-yellow/10', label: 'Blocked' },
+  done: { icon: CheckCircle, color: 'text-tone-green', bg: 'bg-tone-green/10', label: 'Done' },
 };
 
 export function TodoItem({ todo, onToggle, onEdit, onDelete, accentColor, projectName }: TodoItemProps) {

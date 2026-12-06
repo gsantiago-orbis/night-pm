@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { BRAND } from '../../brand';
 
 const CHILD_COLORS = [
   '#8b5cf6', '#f59e0b', '#10b981', '#ef4444', '#3b82f6',
@@ -24,26 +25,26 @@ async function scanChildProjectFile<T>(projectDir: string, filename: string): Pr
   let colorIdx = 0;
 
   async function recurse(dir: string): Promise<void> {
-    let entries: Awaited<ReturnType<typeof window.nightAPI.fs.readDir>>;
+    let entries: Awaited<ReturnType<typeof window.appAPI.fs.readDir>>;
     try {
-      entries = await window.nightAPI.fs.readDir(dir);
+      entries = await window.appAPI.fs.readDir(dir);
     } catch { return; }
 
     for (const entry of entries) {
       if (!entry.isDirectory || entry.name.startsWith('.') || entry.name === 'node_modules') continue;
 
-      const nipmPath = `${entry.path}/project.nipm`;
+      const projectFilePath = `${entry.path}/${BRAND.projectFile}`;
       let isProject = false;
       let projectName = entry.name;
 
       try {
-        const nipmExists = await window.nightAPI.fs.exists(nipmPath);
-        if (nipmExists) {
+        const projectFileExists = await window.appAPI.fs.exists(projectFilePath);
+        if (projectFileExists) {
           isProject = true;
           try {
-            const nipmRaw = await window.nightAPI.fs.readFile(nipmPath);
-            const nipmData = JSON.parse(nipmRaw);
-            if (nipmData.name) projectName = nipmData.name;
+            const projectFileRaw = await window.appAPI.fs.readFile(projectFilePath);
+            const projectFileData = JSON.parse(projectFileRaw);
+            if (projectFileData.name) projectName = projectFileData.name;
           } catch { /* use folder name */ }
         }
       } catch { /* not a project */ }
@@ -51,9 +52,9 @@ async function scanChildProjectFile<T>(projectDir: string, filename: string): Pr
       if (isProject) {
         const filePath = `${entry.path}/${filename}`;
         try {
-          const fileExists = await window.nightAPI.fs.exists(filePath);
+          const fileExists = await window.appAPI.fs.exists(filePath);
           if (fileExists) {
-            const raw = await window.nightAPI.fs.readFile(filePath);
+            const raw = await window.appAPI.fs.readFile(filePath);
             const items: T[] = JSON.parse(raw);
             if (items.length > 0) {
               results.push({

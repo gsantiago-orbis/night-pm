@@ -30,7 +30,7 @@ export function AIConsole({ onClose }: AIConsoleProps) {
 
   useEffect(() => {
     const cleanups = [
-      window.nightAPI.ai.onConsoleMessage((msg: AIMessage) => {
+      window.appAPI.ai.onConsoleMessage((msg: AIMessage) => {
         setEntries((prev) => {
           const last = prev[prev.length - 1];
           if (last?.role === 'assistant') {
@@ -39,7 +39,7 @@ export function AIConsole({ onClose }: AIConsoleProps) {
           return [...prev, { id: ++logId, role: 'assistant', blocks: [msg] }];
         });
       }),
-      window.nightAPI.ai.onConsoleProgress((msg: AIMessage) => {
+      window.appAPI.ai.onConsoleProgress((msg: AIMessage) => {
         setEntries((prev) => {
           const last = prev[prev.length - 1];
           if (last?.role === 'assistant') {
@@ -48,7 +48,7 @@ export function AIConsole({ onClose }: AIConsoleProps) {
           return [...prev, { id: ++logId, role: 'assistant', blocks: [msg] }];
         });
       }),
-      window.nightAPI.ai.onConsoleDone((result: AIResult) => {
+      window.appAPI.ai.onConsoleDone((result: AIResult) => {
         setIsRunning(false);
         setLastResult(result);
       }),
@@ -57,7 +57,7 @@ export function AIConsole({ onClose }: AIConsoleProps) {
   }, []);
 
   const loadSessions = useCallback(async () => {
-    const s = await window.nightAPI.ai.listSessions();
+    const s = await window.appAPI.ai.listSessions();
     setSessions(s);
   }, []);
 
@@ -74,9 +74,9 @@ export function AIConsole({ onClose }: AIConsoleProps) {
     setLastResult(null);
 
     if (hasConversation) {
-      await window.nightAPI.ai.consoleFollowup(text);
+      await window.appAPI.ai.consoleFollowup(text);
     } else {
-      await window.nightAPI.ai.consoleRun(text);
+      await window.appAPI.ai.consoleRun(text);
       setHasConversation(true);
     }
   }, [input, isRunning, selectedProjectPath, hasConversation]);
@@ -85,14 +85,14 @@ export function AIConsole({ onClose }: AIConsoleProps) {
     setEntries([]);
     setHasConversation(false);
     setLastResult(null);
-    window.nightAPI.ai.consoleAbort();
+    window.appAPI.ai.consoleAbort();
   }
 
   return (
     <div className="relative h-full flex flex-col overflow-hidden bg-background">
       <div className="absolute inset-0 z-0 pointer-events-none">
         <div className="absolute top-[10%] left-[10%] w-[50vw] h-[50vw] rounded-full bg-primary/5 blur-[120px] mix-blend-screen animate-float" />
-        <div className="absolute bottom-[10%] right-[10%] w-[45vw] h-[45vw] rounded-full bg-night-accent2/5 blur-[100px] mix-blend-screen animate-float" style={{ animationDelay: '-7s' }} />
+        <div className="absolute bottom-[10%] right-[10%] w-[45vw] h-[45vw] rounded-full bg-tone-accent2/5 blur-[100px] mix-blend-screen animate-float" style={{ animationDelay: '-7s' }} />
       </div>
 
       <div className="relative z-10 flex items-center justify-between px-4 py-2.5 border-b border-border/50 bg-sidebar/40 backdrop-blur-md">
@@ -109,7 +109,7 @@ export function AIConsole({ onClose }: AIConsoleProps) {
             <ClockCounterClockwise size={13} />
           </Button>
           {isRunning && (
-            <Button variant="destructive" size="xs" className="text-[10px] gap-1" onClick={() => { window.nightAPI.ai.consoleAbort(); setIsRunning(false); }}>
+            <Button variant="destructive" size="xs" className="text-[10px] gap-1" onClick={() => { window.appAPI.ai.consoleAbort(); setIsRunning(false); }}>
               <Stop size={10} /> Stop
             </Button>
           )}
@@ -129,7 +129,7 @@ export function AIConsole({ onClose }: AIConsoleProps) {
                 setEntries([]);
                 setHasConversation(true);
                 setIsRunning(true);
-                await window.nightAPI.ai.resumeSession(s.sessionId);
+                await window.appAPI.ai.resumeSession(s.sessionId);
               }}
             >
               <div className="font-medium text-foreground truncate">{s.summary}</div>
@@ -166,7 +166,7 @@ export function AIConsole({ onClose }: AIConsoleProps) {
 
       {lastResult && (
         <div className="relative z-10 px-4 py-1.5 border-t border-border/30 flex items-center gap-3 text-[10px] text-muted-foreground bg-sidebar/20 backdrop-blur-sm">
-          <Lightning size={10} weight="fill" className="text-night-yellow" />
+          <Lightning size={10} weight="fill" className="text-tone-yellow" />
           <span>{lastResult.inputTokens + lastResult.outputTokens} tokens</span>
           {lastResult.cost > 0 && <span>${lastResult.cost.toFixed(4)}</span>}
           <span>{lastResult.numTurns} turn{lastResult.numTurns !== 1 ? 's' : ''}</span>
@@ -217,7 +217,7 @@ function ConsoleBlock({ block }: { block: AIMessage }) {
   }
   if (block.type === 'tool_result') {
     return (
-      <div className={cn('text-[11px] px-3 py-1 rounded ml-5 mb-1', block.isError ? 'text-destructive bg-destructive/10' : 'text-night-green bg-night-green/10')}>
+      <div className={cn('text-[11px] px-3 py-1 rounded ml-5 mb-1', block.isError ? 'text-destructive bg-destructive/10' : 'text-tone-green bg-tone-green/10')}>
         {block.output}
       </div>
     );

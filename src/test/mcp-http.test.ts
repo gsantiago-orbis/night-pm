@@ -52,7 +52,7 @@ describe('mcp-http', () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.status).toBe('ok');
-      expect(body.name).toBe('night-pm');
+      expect(body.name).toBe('falcon-pm');
       expect(body.version).toBe('1.0.0');
       expect(typeof body.connections).toBe('number');
     });

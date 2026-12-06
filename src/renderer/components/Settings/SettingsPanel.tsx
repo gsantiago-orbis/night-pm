@@ -9,9 +9,11 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { AppSettings, ProviderId, ProviderAvailability, McpServerStatus } from '../../types';
 import { useAppStore } from '../../store';
+import { BRAND } from '../../../brand';
 
 const DEFAULT_SETTINGS: AppSettings = {
   provider: 'claude',
+  theme: 'light',
   claude: { authMode: 'auto', anthropicApiKey: '', vertexProjectId: '', vertexRegion: 'global', model: '', permissionMode: 'bypassPermissions', effort: 'high' },
   gemini: { apiKey: '', model: 'gemini-2.5-pro' },
   codex: { apiKey: '', model: '' },
@@ -46,24 +48,24 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
   const selectedProjectPath = useAppStore((s) => s.selectedProjectPath);
 
   const refreshMcpStatus = useCallback(() => {
-    window.nightAPI.mcp.status().then(setMcpStatus).catch(() => {});
+    window.appAPI.mcp.status().then(setMcpStatus).catch(() => {});
   }, []);
 
   useEffect(() => {
-    window.nightAPI.settings.get().then((s) => { setSettings(s); setLoading(false); });
-    window.nightAPI.ai.detectProviders().then(setProviders).catch(() => {});
+    window.appAPI.settings.get().then((s) => { setSettings(s); setLoading(false); });
+    window.appAPI.ai.detectProviders().then(setProviders).catch(() => {});
     refreshMcpStatus();
   }, [refreshMcpStatus]);
 
   useEffect(() => {
     if (!selectedProjectPath) return;
-    window.nightAPI.fs.readFile(`${selectedProjectPath}/.nightpm/AGENT.md`).then(setAgentMd).catch(() => setAgentMd(''));
+    window.appAPI.fs.readFile(`${selectedProjectPath}/${BRAND.projectDir}/AGENT.md`).then(setAgentMd).catch(() => setAgentMd(''));
   }, [selectedProjectPath]);
 
   useEffect(() => {
     if (!selectedProjectPath) return;
     const filename = providerOverrideFilename(settings.provider);
-    window.nightAPI.fs.readFile(`${selectedProjectPath}/.nightpm/${filename}`).then(setProviderMd).catch(() => setProviderMd(''));
+    window.appAPI.fs.readFile(`${selectedProjectPath}/${BRAND.projectDir}/${filename}`).then(setProviderMd).catch(() => setProviderMd(''));
   }, [selectedProjectPath, settings.provider]);
 
   function providerOverrideFilename(id: ProviderId) {
@@ -71,7 +73,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
   }
 
   const persistSettings = useCallback((newSettings: AppSettings) => {
-    window.nightAPI.settings.set(newSettings);
+    window.appAPI.settings.set(newSettings);
     setAutoSaveFlash(true);
     setTimeout(() => setAutoSaveFlash(false), 1500);
   }, []);
@@ -86,17 +88,17 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
   const saveAgentMd = useCallback(async () => {
     if (!selectedProjectPath) return;
-    await window.nightAPI.fs.createDir(`${selectedProjectPath}/.nightpm`);
-    await window.nightAPI.fs.writeFile(`${selectedProjectPath}/.nightpm/AGENT.md`, agentMd);
+    await window.appAPI.fs.createDir(`${selectedProjectPath}/${BRAND.projectDir}`);
+    await window.appAPI.fs.writeFile(`${selectedProjectPath}/${BRAND.projectDir}/AGENT.md`, agentMd);
     setAutoSaveFlash(true);
     setTimeout(() => setAutoSaveFlash(false), 1500);
   }, [selectedProjectPath, agentMd]);
 
   const saveProviderMd = useCallback(async () => {
     if (!selectedProjectPath) return;
-    await window.nightAPI.fs.createDir(`${selectedProjectPath}/.nightpm`);
+    await window.appAPI.fs.createDir(`${selectedProjectPath}/${BRAND.projectDir}`);
     const filename = providerOverrideFilename(settings.provider);
-    await window.nightAPI.fs.writeFile(`${selectedProjectPath}/.nightpm/${filename}`, providerMd);
+    await window.appAPI.fs.writeFile(`${selectedProjectPath}/${BRAND.projectDir}/${filename}`, providerMd);
     setAutoSaveFlash(true);
     setTimeout(() => setAutoSaveFlash(false), 1500);
   }, [selectedProjectPath, settings.provider, providerMd]);
@@ -198,12 +200,12 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             <div className="space-y-4">
               <div className="space-y-1.5">
                 <Label>AGENT.md <span className="text-muted-foreground font-normal">(shared across providers)</span></Label>
-                <p className="text-[11px] text-muted-foreground">Stored in <code className="text-primary">.nightpm/AGENT.md</code></p>
+                <p className="text-[11px] text-muted-foreground">Stored in <code className="text-primary">{BRAND.projectDir}/AGENT.md</code></p>
                 <Textarea value={agentMd} onChange={(e) => setAgentMd(e.target.value)} onBlur={saveAgentMd} rows={6} placeholder="Enter project-specific instructions shared across all providers..." className="text-xs font-mono" />
               </div>
               <div className="space-y-1.5">
                 <Label>{providerOverrideFilename(settings.provider)} <span className="text-muted-foreground font-normal">({PROVIDER_LABELS[settings.provider]} override)</span></Label>
-                <p className="text-[11px] text-muted-foreground">Stored in <code className="text-primary">.nightpm/{providerOverrideFilename(settings.provider)}</code></p>
+                <p className="text-[11px] text-muted-foreground">Stored in <code className="text-primary">{BRAND.projectDir}/{providerOverrideFilename(settings.provider)}</code></p>
                 <Textarea value={providerMd} onChange={(e) => setProviderMd(e.target.value)} onBlur={saveProviderMd} rows={4} placeholder={`Enter ${PROVIDER_LABELS[settings.provider]}-specific instructions...`} className="text-xs font-mono" />
               </div>
             </div>
@@ -236,7 +238,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
           copied={copied}
           onRestart={async () => {
             setMcpRestarting(true);
-            try { const s = await window.nightAPI.mcp.restart(); setMcpStatus(s); }
+            try { const s = await window.appAPI.mcp.restart(); setMcpStatus(s); }
             catch { /* ignore */ }
             finally { setMcpRestarting(false); }
           }}
@@ -498,24 +500,24 @@ function McpServerSection({ status, restarting, copied, onRestart, onRefresh, on
   onRestart: () => void; onRefresh: () => void;
   onCopy: (key: string, text: string) => void;
 }) {
-  const port = status?.port ?? 7777;
+  const port = status?.port ?? BRAND.mcpDefaultPort;
   const sseUrl = status?.url ?? `http://127.0.0.1:${port}/sse`;
 
   const claudeConfig = JSON.stringify({
     mcpServers: {
-      "night-pm": { url: sseUrl },
+      [BRAND.slug]: { url: sseUrl },
     },
   }, null, 2);
 
   const cursorConfig = JSON.stringify({
     mcpServers: {
-      "night-pm": { url: sseUrl },
+      [BRAND.slug]: { url: sseUrl },
     },
   }, null, 2);
 
   const windsurf = JSON.stringify({
     mcpServers: {
-      "night-pm": { serverUrl: sseUrl },
+      [BRAND.slug]: { serverUrl: sseUrl },
     },
   }, null, 2);
 
@@ -566,7 +568,7 @@ function McpServerSection({ status, restarting, copied, onRestart, onRefresh, on
 
             <div className="space-y-3">
               <p className="text-[11px] text-muted-foreground">
-                Copy the config below to connect Night PM from other apps.
+                Copy the config below to connect {BRAND.displayName} from other apps.
               </p>
 
               <CopyBlock

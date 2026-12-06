@@ -6,14 +6,15 @@ import { MakerRpm } from "@electron-forge/maker-rpm";
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
+import { BRAND } from "./src/brand";
 
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
     icon: "./public/images/icon",
-    name: "Night PM",
-    executableName: "night-pm",
-    appBundleId: "com.nightpm.app",
+    name: BRAND.displayName,
+    executableName: BRAND.packageName,
+    appBundleId: BRAND.bundleId,
     appCategoryType: "public.app-category.productivity",
     darwinDarkModeSupport: true,
     ...(process.env.APPLE_ID
@@ -80,7 +81,7 @@ const config: ForgeConfig = {
     {
       name: "@electron-forge/publisher-github",
       config: {
-        repository: { owner: "northclock", name: "night-pm" },
+        repository: { owner: BRAND.repo.owner, name: BRAND.repo.name },
         prerelease: true,
       },
     },

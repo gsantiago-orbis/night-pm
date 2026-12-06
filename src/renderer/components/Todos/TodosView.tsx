@@ -31,7 +31,7 @@ export function TodosView({ file }: TodosViewProps) {
 
   const saveTodos = useCallback(async (newTodos: Todo[]) => {
     setTodos(newTodos);
-    await window.nightAPI.fs.writeFile(file.path, JSON.stringify(newTodos, null, 2));
+    await window.appAPI.fs.writeFile(file.path, JSON.stringify(newTodos, null, 2));
   }, [file.path]);
 
   function handleAdd(data: Omit<Todo, 'id' | 'createdOn' | 'updatedOn'>) {

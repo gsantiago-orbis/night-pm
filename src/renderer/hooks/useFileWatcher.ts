@@ -7,7 +7,7 @@ export function useFileWatcher() {
   const watchedPaths = useRef(new Set<string>());
 
   useEffect(() => {
-    const cleanup = window.nightAPI.fs.onFileChanged(
+    const cleanup = window.appAPI.fs.onFileChanged(
       (filePath: string, content: string) => {
         updateFileContent(filePath, content);
       },
@@ -20,14 +20,14 @@ export function useFileWatcher() {
 
     for (const p of currentPaths) {
       if (!watchedPaths.current.has(p)) {
-        window.nightAPI.fs.watch(p);
+        window.appAPI.fs.watch(p);
         watchedPaths.current.add(p);
       }
     }
 
     for (const p of watchedPaths.current) {
       if (!currentPaths.has(p)) {
-        window.nightAPI.fs.unwatch(p);
+        window.appAPI.fs.unwatch(p);
         watchedPaths.current.delete(p);
       }
     }
@@ -36,7 +36,7 @@ export function useFileWatcher() {
   useEffect(() => {
     return () => {
       for (const p of watchedPaths.current) {
-        window.nightAPI.fs.unwatch(p);
+        window.appAPI.fs.unwatch(p);
       }
       watchedPaths.current.clear();
     };

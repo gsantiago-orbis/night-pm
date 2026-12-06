@@ -123,7 +123,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
   useEffect(() => { return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current); }; }, []);
 
   const saveMarkdown = useCallback(async (filePath: string, md: string) => {
-    try { suppressFileWatch.current = true; await window.nightAPI.fs.writeFile(filePath, md); } catch (err) { console.error('Failed to save:', err); }
+    try { suppressFileWatch.current = true; await window.appAPI.fs.writeFile(filePath, md); } catch (err) { console.error('Failed to save:', err); }
   }, []);
 
   const handleManualSave = useCallback(() => {
@@ -143,25 +143,25 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
 
   const exportAsHtml = useCallback(async () => {
     if (!editor) return;
-    const savePath = await window.nightAPI.dialog.saveFile(
+    const savePath = await window.appAPI.dialog.saveFile(
       `${baseName}.html`,
       [{ name: 'HTML', extensions: ['html', 'htm'] }],
     );
     if (!savePath) return;
     const html = buildExportHtml(file.name, editor.getHTML());
-    await window.nightAPI.export.html(savePath, html);
+    await window.appAPI.export.html(savePath, html);
   }, [editor, baseName, file.name]);
 
   const exportAsPdf = useCallback(async () => {
     if (!editor) return;
-    const savePath = await window.nightAPI.dialog.saveFile(
+    const savePath = await window.appAPI.dialog.saveFile(
       `${baseName}.pdf`,
       [{ name: 'PDF', extensions: ['pdf'] }],
     );
     if (!savePath) return;
     const bodyHtml = await replaceIframesWithScreenshots(editor.getHTML());
     const html = buildExportHtml(file.name, bodyHtml);
-    await window.nightAPI.export.pdf(savePath, html);
+    await window.appAPI.export.pdf(savePath, html);
   }, [editor, baseName, file.name]);
 
   const insertTable = useCallback(() => {

@@ -67,7 +67,7 @@ describe('Codex Provider', () => {
   }, 90_000);
 
   it('provider.startSession: captures messages through callback', async () => {
-    const provider = createCodexProvider(() => ({
+    const provider = createCodexProvider(async () => ({
       apiKey: API_KEY,
       model: '',
     }));
@@ -96,7 +96,7 @@ describe('Codex Provider', () => {
   }, 90_000);
 
   it('provider.sendFollowup: multi-turn works', async () => {
-    const provider = createCodexProvider(() => ({
+    const provider = createCodexProvider(async () => ({
       apiKey: API_KEY,
       model: '',
     }));

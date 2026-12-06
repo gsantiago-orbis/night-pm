@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { useAppStore } from '../../store';
 import { TodoItem } from './TodoItem';
 import type { Todo } from '../../types';
+import { BRAND } from '../../../brand';
 
 interface Props {
   onClose: () => void;
@@ -42,19 +43,19 @@ export function AllTodosView({ onClose }: Props) {
     let colorIdx = 0;
 
     async function recurse(d: string): Promise<void> {
-      let entries: Awaited<ReturnType<typeof window.nightAPI.fs.readDir>>;
+      let entries: Awaited<ReturnType<typeof window.appAPI.fs.readDir>>;
       try {
-        entries = await window.nightAPI.fs.readDir(d);
+        entries = await window.appAPI.fs.readDir(d);
       } catch { return; }
 
       let isProject = false;
       let projectName = d.split('/').pop() || 'Unknown';
 
       for (const entry of entries) {
-        if (entry.isFile && entry.name === 'project.nipm') {
+        if (entry.isFile && entry.name === BRAND.projectFile) {
           isProject = true;
           try {
-            const raw = await window.nightAPI.fs.readFile(entry.path);
+            const raw = await window.appAPI.fs.readFile(entry.path);
             const data = JSON.parse(raw);
             if (data.name) projectName = data.name;
           } catch { /* use folder name */ }
@@ -65,7 +66,7 @@ export function AllTodosView({ onClose }: Props) {
         for (const entry of entries) {
           if (entry.isFile && entry.name === 'todos.json') {
             try {
-              const raw = await window.nightAPI.fs.readFile(entry.path);
+              const raw = await window.appAPI.fs.readFile(entry.path);
               const todos: Todo[] = JSON.parse(raw);
               if (todos.length > 0) {
                 results.push({

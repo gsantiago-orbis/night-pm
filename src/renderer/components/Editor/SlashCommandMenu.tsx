@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { FloatingMenu, type Editor } from '@tiptap/react';
+import type { Editor } from '@tiptap/react';
 import {
   TextHOne, TextHTwo, TextHThree,
   ListBullets, ListNumbers, ListChecks,

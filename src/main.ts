@@ -10,12 +10,13 @@ import { scanProjectTree } from './main/utils';
 import { startMcpHttpServer, stopMcpHttpServer, getStatus as getMcpStatus } from './main/mcp-http';
 import * as fsPromises from 'node:fs/promises';
 import * as path from 'node:path';
+import { BRAND } from './brand';
 
 if (started) {
   app.quit();
 }
 
-app.setName('Night PM');
+app.setName(BRAND.displayName);
 
 let activeProjectPath: string | null = null;
 let rootDirPath: string | null = null;

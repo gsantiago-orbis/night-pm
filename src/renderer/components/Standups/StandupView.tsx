@@ -29,7 +29,7 @@ export function StandupView({ file }: Props) {
 
   const saveStandups = useCallback(async (updated: Standup[]) => {
     setStandups(updated);
-    await window.nightAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
+    await window.appAPI.fs.writeFile(file.path, JSON.stringify(updated, null, 2));
   }, [file.path]);
 
   const allStandups: DisplayStandup[] = useMemo(() => [
@@ -60,7 +60,7 @@ export function StandupView({ file }: Props) {
     <div className="h-full flex flex-col p-4 overflow-auto">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <Megaphone size={20} className="text-night-accent2" weight="duotone" />
+          <Megaphone size={20} className="text-tone-accent2" weight="duotone" />
           <h2 className="text-lg font-semibold text-foreground">Standups</h2>
         </div>
         <div className="flex items-center gap-3">
@@ -125,7 +125,7 @@ export function StandupView({ file }: Props) {
                   <CardContent className="pt-0 pb-4 px-4 space-y-3">
                     <div className="border-t border-border/50 pt-3 space-y-3">
                       <Section
-                        icon={<CheckCircle size={14} className="text-night-green" weight="duotone" />}
+                        icon={<CheckCircle size={14} className="text-tone-green" weight="duotone" />}
                         title="Done"
                         items={standup.done}
                         emptyText="(none)"
@@ -137,13 +137,13 @@ export function StandupView({ file }: Props) {
                         emptyText="(none)"
                       />
                       <Section
-                        icon={<Warning size={14} className="text-night-peach" weight="duotone" />}
+                        icon={<Warning size={14} className="text-tone-peach" weight="duotone" />}
                         title="Blocked"
                         items={standup.blocked}
                         emptyText="(none)"
                       />
                       <Section
-                        icon={<CalendarBlank size={14} className="text-night-accent2" weight="duotone" />}
+                        icon={<CalendarBlank size={14} className="text-tone-accent2" weight="duotone" />}
                         title="Events"
                         items={standup.events}
                         emptyText="(none)"

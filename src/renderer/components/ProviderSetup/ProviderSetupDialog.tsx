@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import type { ProviderId, ProviderAvailability } from '../../types';
 import { logoUrl } from '../../assets';
+import { BRAND } from '../../../brand';
 
 interface ProviderSetupDialogProps {
   providers: ProviderAvailability[];
@@ -19,9 +20,9 @@ export function ProviderSetupDialog({ providers, onSelect }: ProviderSetupDialog
       <div className="w-full max-w-lg mx-4 rounded-xl border border-border bg-background shadow-2xl">
         <div className="flex flex-col items-center gap-2 px-6 pt-8 pb-4">
           <div className="flex items-center justify-center size-12 rounded-full bg-primary/10 mb-1">
-            <img src={logoUrl} alt="Night PM" className="size-7 dark:invert" draggable={false} />
+            <img src={logoUrl} alt={BRAND.displayName} className="size-7 dark:invert" draggable={false} />
           </div>
-          <h1 className="text-xl font-semibold text-foreground">Welcome to Night PM</h1>
+          <h1 className="text-xl font-semibold text-foreground">Welcome to {BRAND.displayName}</h1>
           <p className="text-sm text-muted-foreground">Choose your AI provider to get started</p>
         </div>
 
@@ -41,13 +42,13 @@ export function ProviderSetupDialog({ providers, onSelect }: ProviderSetupDialog
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium text-foreground">{provider.displayName}</span>
                   {provider.available ? (
-                    <Badge variant="outline" className="gap-1 text-[10px] text-night-green border-night-green/30">
-                      <span className="size-1.5 rounded-full bg-night-green" />
+                    <Badge variant="outline" className="gap-1 text-[10px] text-tone-green border-tone-green/30">
+                      <span className="size-1.5 rounded-full bg-tone-green" />
                       Available
                     </Badge>
                   ) : (
-                    <Badge variant="outline" className="gap-1 text-[10px] text-night-red border-night-red/30">
-                      <span className="size-1.5 rounded-full bg-night-red" />
+                    <Badge variant="outline" className="gap-1 text-[10px] text-tone-red border-tone-red/30">
+                      <span className="size-1.5 rounded-full bg-tone-red" />
                       Not installed
                     </Badge>
                   )}

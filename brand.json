@@ -1,0 +1,17 @@
+{
+  "displayName": "FalconPM",
+  "wordmark": [
+    "FALCON",
+    "PM"
+  ],
+  "slug": "falcon-pm",
+  "channel": "beta",
+  "bundleId": "com.falconpm.beta",
+  "projectFile": "project.fpm",
+  "projectDir": ".falconpm",
+  "mcpDefaultPort": 7877,
+  "repo": {
+    "owner": "gsantiago-orbis",
+    "name": "night-pm"
+  }
+}

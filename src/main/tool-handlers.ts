@@ -9,6 +9,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { z } from 'zod';
 import { readJsonFile, readTextFile, writeJsonFile } from './file-io';
+import { BRAND } from '../brand';
 
 /** Single return format for all tools; used by both mcp-http and mcp-tools. */
 export type ToolResult = {
@@ -22,7 +23,7 @@ export type ProjectPaths = {
   contactFile: string;
   thoughtFile: string;
   infoFile: string;
-  nipmFile: string;
+  projectFile: string;
   ideasFile: string;
   secretsFile: string;
   standupFile: string;
@@ -63,7 +64,7 @@ export function requireProject<T>(
 ): (ctx: McpContext, args: T) => Promise<ToolResult> {
   return async (ctx, args: T) => {
     if (!ctx.projectPath?.trim()) {
-      return err('No project selected. Open or select a project in Night PM first.');
+      return err(`No project selected. Open or select a project in ${BRAND.displayName} first.`);
     }
     return handler(ctx, args);
   };
@@ -80,7 +81,7 @@ export function createProjectPaths(projectPath: string): ProjectPaths {
     contactFile: join('contacts.json'),
     thoughtFile: join('thoughts.json'),
     infoFile: join('info.md'),
-    nipmFile: join('project.nipm'),
+    projectFile: join(BRAND.projectFile),
     ideasFile: join('ideas.json'),
     secretsFile: join('secrets.json'),
     standupFile: join('standup.json'),
@@ -405,10 +406,10 @@ export async function thoughtAdd(
 // ─── Project info handlers ────────────────────────────────────────────────
 
 export async function projectInfo(ctx: McpContext): Promise<ToolResult> {
-  const nipmContent = await readTextFile(ctx.paths.nipmFile);
+  const projectFileContent = await readTextFile(ctx.paths.projectFile);
   const mdContent = await readTextFile(ctx.paths.infoFile);
   const parts: string[] = [];
-  if (nipmContent) parts.push(`project.nipm:\n${nipmContent}`);
+  if (projectFileContent) parts.push(`${BRAND.projectFile}:\n${projectFileContent}`);
   if (mdContent) parts.push(`info.md:\n${mdContent}`);
   return ok(parts.join('\n\n') || 'No project info available.');
 }
@@ -424,7 +425,7 @@ export async function projectInfoUpdate(
 ): Promise<ToolResult> {
   let existing: Record<string, unknown> = {};
   try {
-    const raw = await readTextFile(ctx.paths.nipmFile);
+    const raw = await readTextFile(ctx.paths.projectFile);
     if (raw.trim()) existing = JSON.parse(raw) as Record<string, unknown>;
   } catch {
     /* create new */
@@ -434,9 +435,9 @@ export async function projectInfoUpdate(
   if (args.whoAmI !== undefined) existing.whoAmI = args.whoAmI;
   if (args.tags !== undefined) existing.tags = args.tags;
   if (!existing.created) existing.created = new Date().toISOString();
-  await fs.mkdir(path.dirname(ctx.paths.nipmFile), { recursive: true });
+  await fs.mkdir(path.dirname(ctx.paths.projectFile), { recursive: true });
   await fs.writeFile(
-    ctx.paths.nipmFile,
+    ctx.paths.projectFile,
     JSON.stringify(existing, null, 2),
     'utf-8',
   );
@@ -780,12 +781,12 @@ const toolsImpl = {
     handler: requireProject(thoughtAdd),
   },
   project_info: {
-    description: 'Read the project info/context from project.nipm and info.md',
+    description: `Read the project info/context from ${BRAND.projectFile} and info.md`,
     schema: {},
     handler: requireProject(projectInfo),
   },
   project_info_update: {
-    description: 'Update the project identity file (project.nipm)',
+    description: `Update the project identity file (${BRAND.projectFile})`,
     schema: {
       name: z.string().optional().describe('Project name'),
       description: z.string().optional().describe('Project description'),

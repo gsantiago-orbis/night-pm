@@ -29,7 +29,7 @@ export function ContactsView({ file }: ContactsViewProps) {
 
   const saveContacts = useCallback(async (c: Contact[]) => {
     setContacts(c);
-    await window.nightAPI.fs.writeFile(file.path, JSON.stringify(c, null, 2));
+    await window.appAPI.fs.writeFile(file.path, JSON.stringify(c, null, 2));
   }, [file.path]);
 
   function handleAdd(data: Omit<Contact, 'id'>) { saveContacts([...contacts, { ...data, id: uuidv4() }]); setShowForm(false); }

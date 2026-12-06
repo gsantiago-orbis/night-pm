@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Night PM</title>
+    <title>%BRAND_DISPLAY_NAME%</title>
     <script>
       try {
-        if (localStorage.getItem("night-pm-theme") === "dark") {
+        if (localStorage.getItem("%BRAND_THEME_KEY%") === "dark") {
           document.documentElement.classList.add("dark");
         }
       } catch {}
@@ -77,7 +77,7 @@
             letter-spacing: 0.5px;
           "
         >
-          Night PM
+          %BRAND_DISPLAY_NAME%
         </div>
         <div
           id="splash-sub"

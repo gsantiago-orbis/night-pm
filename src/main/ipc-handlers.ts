@@ -2,6 +2,7 @@ import { ipcMain, dialog, BrowserWindow } from 'electron';
 import * as fs from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import * as path from 'node:path';
+import { BRAND } from '../brand';
 
 const watchers = new Map<string, fs.FSWatcher>();
 const dirWatchers = new Map<string, fs.FSWatcher>();
@@ -198,7 +199,6 @@ export function registerIpcHandlers() {
       await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
       const pdfBuffer = await win.webContents.printToPDF({
         printBackground: true,
-        margins: { marginType: 'default' },
       });
       await fsPromises.writeFile(filePath, pdfBuffer);
     } finally {
@@ -224,7 +224,7 @@ export function registerIpcHandlers() {
         recursive: true,
       });
 
-      const nipm = {
+      const projectMeta = {
         name,
         description: 'Project description goes here.',
         whoAmI: '',
@@ -232,8 +232,8 @@ export function registerIpcHandlers() {
         tags: [],
       };
       await fsPromises.writeFile(
-        path.join(projectPath, 'project.nipm'),
-        JSON.stringify(nipm, null, 2),
+        path.join(projectPath, BRAND.projectFile),
+        JSON.stringify(projectMeta, null, 2),
         'utf-8',
       );
       await fsPromises.writeFile(

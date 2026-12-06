@@ -7,8 +7,9 @@ import { createOpenCodeProvider } from './providers/opencode';
 import type { AIProvider, ProviderId, MessageCallback, SessionInfo } from './providers/types';
 import { loadSettingsSync } from './settings';
 import { getSecret } from './keychain';
+import { BRAND } from '../brand';
 
-const NIGHT_PM_INSTRUCTIONS = `You are Night PM, a calm and intelligent personal product management assistant.
+const ASSISTANT_INSTRUCTIONS = `You are ${BRAND.displayName}, a calm and intelligent personal product management assistant.
 You have tools for managing the user's project data (contacts, todos, calendar, thoughts, ideas, secrets, standups).
 When the user shares a thought:
 - If it mentions a person, check if they exist first, then add or update the contact
@@ -24,15 +25,15 @@ When the user shares a thought:
 Be concise and helpful. Always confirm what actions you took.`;
 
 function loadProjectContext(projectPath: string): string {
-  const nipmPath = path.join(projectPath, 'project.nipm');
+  const projectFilePath = path.join(projectPath, BRAND.projectFile);
   try {
-    const raw = fs.readFileSync(nipmPath, 'utf-8');
-    const nipm = JSON.parse(raw) as Record<string, unknown>;
+    const raw = fs.readFileSync(projectFilePath, 'utf-8');
+    const projectMeta = JSON.parse(raw) as Record<string, unknown>;
     const parts: string[] = [];
-    if (nipm.name) parts.push(`Active project: "${nipm.name}"`);
-    if (nipm.description) parts.push(`Description: ${nipm.description}`);
-    if (nipm.whoAmI) parts.push(`Your role: ${nipm.whoAmI}`);
-    if (Array.isArray(nipm.tags) && nipm.tags.length > 0) parts.push(`Tags: ${nipm.tags.join(', ')}`);
+    if (projectMeta.name) parts.push(`Active project: "${projectMeta.name}"`);
+    if (projectMeta.description) parts.push(`Description: ${projectMeta.description}`);
+    if (projectMeta.whoAmI) parts.push(`Your role: ${projectMeta.whoAmI}`);
+    if (Array.isArray(projectMeta.tags) && projectMeta.tags.length > 0) parts.push(`Tags: ${projectMeta.tags.join(', ')}`);
     return parts.length > 0 ? parts.join('\n') : '';
   } catch {
     return '';
@@ -47,11 +48,11 @@ function loadInstructions(
   let shared = '';
   let providerSpecific = '';
 
-  const agentMdPath = path.join(projectPath, '.nightpm', 'AGENT.md');
+  const agentMdPath = path.join(projectPath, BRAND.projectDir, 'AGENT.md');
   try { shared = fs.readFileSync(agentMdPath, 'utf-8'); } catch { /* empty */ }
 
   if (!shared) {
-    const claudeMdPath = path.join(projectPath, '.nightpm', 'CLAUDE.md');
+    const claudeMdPath = path.join(projectPath, BRAND.projectDir, 'CLAUDE.md');
     try { shared = fs.readFileSync(claudeMdPath, 'utf-8'); } catch { /* empty */ }
   }
 
@@ -61,7 +62,7 @@ function loadInstructions(
     codex: 'CODEX.md',
     opencode: 'OPENCODE.md',
   };
-  const overridePath = path.join(projectPath, '.nightpm', providerFiles[providerId]);
+  const overridePath = path.join(projectPath, BRAND.projectDir, providerFiles[providerId]);
   try { providerSpecific = fs.readFileSync(overridePath, 'utf-8'); } catch { /* empty */ }
 
   const parts: string[] = [];
@@ -69,7 +70,7 @@ function loadInstructions(
   const projectCtx = loadProjectContext(projectPath);
   if (projectCtx) parts.push(projectCtx);
 
-  if (isThought) parts.push(NIGHT_PM_INSTRUCTIONS);
+  if (isThought) parts.push(ASSISTANT_INSTRUCTIONS);
   if (shared) parts.push(shared);
   if (providerSpecific) parts.push(providerSpecific);
 
