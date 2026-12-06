@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { FolderOpen, Plus, ArrowsClockwise, GearSix, Crosshair, Terminal, CalendarBlank, CheckSquare, Sun, Moon } from '@phosphor-icons/react';
+import { FolderOpen, Plus, ArrowsClockwise, GearSix, Crosshair, Terminal, CalendarBlank, CheckSquare, Lightning, Sun, Moon } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -13,9 +13,10 @@ interface SidebarProps {
   onOpenConsole: () => void;
   onOpenAllCalendars: () => void;
   onOpenAllTodos: () => void;
+  onOpenAllThoughts: () => void;
 }
 
-export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onOpenAllTodos }: SidebarProps) {
+export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onOpenAllTodos, onOpenAllThoughts }: SidebarProps) {
   const rootPath = useAppStore((s) => s.rootPath);
   const setRootPath = useAppStore((s) => s.setRootPath);
   const selectedProjectPath = useAppStore((s) => s.selectedProjectPath);
@@ -128,6 +129,9 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
         </Button>
         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onOpenAllTodos} title="All To-Dos">
           <CheckSquare size={14} />
+        </Button>
+        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onOpenAllThoughts} title="All Thoughts">
+          <Lightning size={14} />
         </Button>
         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onOpenSettings} title="Settings">
           <GearSix size={14} />

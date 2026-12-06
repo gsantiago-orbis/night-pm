@@ -1,5 +1,6 @@
 import ReactMarkdown from 'react-markdown';
-import { cn } from '@/lib/utils';
+import { cn } from '../../lib/utils';
+import { highlightCode, readFence } from '../../lib/highlight';
 
 interface MarkdownProps {
   children: string;
@@ -23,16 +24,20 @@ export function Markdown({ children, className }: MarkdownProps) {
           ),
           hr: () => <hr className="my-3 border-border" />,
           strong: ({ children: c }) => <strong className="font-semibold">{c}</strong>,
-          pre: ({ children: c }) => (
-            <pre className="bg-muted/60 border border-border rounded-md px-3 py-2 overflow-x-auto text-xs my-2">{c}</pre>
-          ),
-          code: ({ children: c, node }) => {
-            const isInline = !node?.properties?.className;
-            if (isInline) {
-              return <code className="bg-muted/60 px-1 py-0.5 rounded text-xs font-mono">{c}</code>;
-            }
-            return <code>{c}</code>;
+          pre: ({ children: c, node }) => {
+            const fence = readFence(node);
+            const highlighted = fence ? highlightCode(fence.text, fence.language) : null;
+            return (
+              <pre className="bg-muted/60 border border-border rounded-md px-3 py-2 overflow-x-auto text-xs my-2">
+                {fence ? (
+                  <code className={cn('font-mono', highlighted && 'hljs')}>{highlighted ?? fence.text}</code>
+                ) : c}
+              </pre>
+            );
           },
+          code: ({ children: c }) => (
+            <code className="bg-muted/60 px-1 py-0.5 rounded text-xs font-mono">{c}</code>
+          ),
           a: ({ href, children: c }) => (
             <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2 hover:text-primary/80">{c}</a>
           ),

@@ -1,20 +1,13 @@
 import { useMemo } from 'react';
-import { Lightning } from '@phosphor-icons/react';
-import { format, parseISO } from 'date-fns';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import type { OpenFile, Thought } from '../../types';
 import { logoUrl } from '../../assets';
 import { useChildProjectData } from '../../hooks/useChildProjectData';
 import { ChildrenToggleButton, ChildrenLegend } from '../ui/ChildrenToggleBar';
 import { useJsonList } from '../../hooks/useJsonFile';
+import { ThoughtCard } from './ThoughtCard';
+import { sortThoughtsNewestFirst, type DisplayThought } from './thoughts-data';
 
 interface ThoughtsListViewProps { file: OpenFile; }
-
-interface DisplayThought extends Thought {
-  _color?: string;
-  _projectName?: string;
-}
 
 export function ThoughtsListView({ file }: ThoughtsListViewProps) {
   const [thoughts] = useJsonList<Thought>(file);
@@ -29,7 +22,7 @@ export function ThoughtsListView({ file }: ThoughtsListViewProps) {
     ...childDisplayItems.map((d) => ({ ...d.item, _color: d._color, _projectName: d._projectName })),
   ], [thoughts, childDisplayItems]);
 
-  const sorted = [...allThoughts].sort((a, b) => b.createdOn.localeCompare(a.createdOn));
+  const sorted = sortThoughtsNewestFirst(allThoughts);
 
   return (
     <div className="h-full flex flex-col p-4 overflow-auto">
@@ -50,28 +43,7 @@ export function ThoughtsListView({ file }: ThoughtsListViewProps) {
       ) : (
         <div className="space-y-3">
           {sorted.map((t, i) => (
-            <Card
-              key={`${t._projectName ?? 'own'}-${i}`}
-              style={t._color ? { borderLeftWidth: 3, borderLeftColor: t._color } : undefined}
-            >
-              <CardContent className="p-3">
-                <div className="text-sm text-foreground">
-                  {t._projectName && <span className="text-[11px] font-semibold mr-1.5" style={{ color: t._color }}>{t._projectName}:</span>}
-                  {t.thought}
-                </div>
-                <div className="flex items-center gap-3 mt-2">
-                  <span className="text-[10px] text-muted-foreground">{format(parseISO(t.createdOn), 'MMM d, yyyy h:mm a')}</span>
-                  {t.actionsTriggered.length > 0 && (
-                    <div className="flex items-center gap-1">
-                      <Lightning size={10} className="text-tone-yellow" weight="fill" />
-                      {t.actionsTriggered.map((action, ai) => (
-                        <Badge key={ai} variant="outline" className="text-[10px] text-tone-yellow border-tone-yellow/30">{action}</Badge>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+            <ThoughtCard key={`${t._projectName ?? 'own'}-${t.createdOn}-${i}`} thought={t} />
           ))}
         </div>
       )}
