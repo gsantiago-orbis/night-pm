@@ -4,6 +4,7 @@ import { code } from '@streamdown/code';
 import { math } from '@streamdown/math';
 import { mermaid } from '@streamdown/mermaid';
 import { cn } from '../../lib/utils';
+import { CALLOUT_MARKER, type CalloutKind } from '../../lib/callout';
 
 interface MarkdownProps {
   children: string;
@@ -11,10 +12,6 @@ interface MarkdownProps {
 }
 
 const PLUGINS = { code, math, mermaid };
-
-const CALLOUT_MARKER = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*\n?/i;
-
-type CalloutKind = 'note' | 'tip' | 'important' | 'warning' | 'caution';
 
 const CALLOUT_TITLES: Record<CalloutKind, string> = {
   note: 'Note',

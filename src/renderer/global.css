@@ -201,10 +201,44 @@ input, textarea, select {
 
 /* ===== Tiptap Editor Styles ===== */
 
+/* ---------- Markdown editor: reading typography ---------- */
 .tiptap-editor {
+  --code-bg: #f6f8fa;
+  --code-header-bg: #eef1f4;
+  --hl-comment: #6e7781;
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-title: #8250df;
+  --hl-variable: #953800;
+  --hl-tag: #116329;
+  --hl-deletion: #82071e;
+
   color: var(--foreground);
-  line-height: 1.75;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  font-size: 15.5px;
+  line-height: 1.7;
   caret-color: var(--primary);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-wrap: anywhere;
+}
+
+.dark .tiptap-editor {
+  --code-bg: #161b22;
+  --code-header-bg: #1c232c;
+  --hl-comment: #8b949e;
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-title: #d2a8ff;
+  --hl-variable: #ffa657;
+  --hl-tag: #7ee787;
+  --hl-deletion: #ffa198;
+}
+
+.tiptap-editor ::selection {
+  background: oklch(from var(--primary) l c h / 0.25);
 }
 
 .tiptap-editor > *:first-child {
@@ -219,102 +253,207 @@ input, textarea, select {
 .tiptap-editor h5,
 .tiptap-editor h6 {
   color: var(--foreground);
-  font-weight: 700;
-  line-height: 1.3;
-  margin-top: 1.5em;
-  margin-bottom: 0.5em;
+  line-height: 1.25;
+  margin-top: 1.7em;
+  margin-bottom: 0.6em;
+  scroll-margin-top: 1rem;
 }
 
-.tiptap-editor h1 { font-size: 2em; }
-.tiptap-editor h2 { font-size: 1.5em; }
-.tiptap-editor h3 { font-size: 1.25em; }
+.tiptap-editor h1 { font-size: 2.05rem; font-weight: 700; letter-spacing: -0.028em; }
+.tiptap-editor h2 {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+.tiptap-editor h3 { font-size: 1.2rem; font-weight: 650; letter-spacing: -0.012em; }
+.tiptap-editor h4 { font-size: 1rem; font-weight: 650; }
+.tiptap-editor h5 { font-size: 0.9rem; font-weight: 650; }
+.tiptap-editor h6 { font-size: 0.85rem; font-weight: 650; color: var(--muted-foreground); }
 
 /* Paragraphs */
 .tiptap-editor p {
-  margin: 0.75em 0;
+  margin: 0.85em 0;
 }
 
 /* Bold / Strong */
 .tiptap-editor strong {
   color: var(--foreground);
-  font-weight: 700;
+  font-weight: 650;
 }
 
 /* Links */
 .tiptap-editor a {
   color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
+  border-bottom: 1px solid oklch(from var(--primary) l c h / 0.35);
   cursor: pointer;
+  transition: border-color 0.15s;
 }
 
 .tiptap-editor a:hover {
-  opacity: 0.8;
+  border-bottom-color: var(--primary);
 }
 
 /* Inline code */
 .tiptap-editor code:not(pre code) {
-  background: var(--secondary);
-  color: var(--primary);
-  padding: 0.15em 0.35em;
-  border-radius: 4px;
-  font-size: 0.875em;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: var(--muted);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  padding: 0.12em 0.4em;
+  border-radius: 6px;
+  font-size: 0.85em;
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Code blocks */
+/* Code blocks (plain <pre>, e.g. before the node view mounts or in exports) */
 .tiptap-editor pre {
-  background: var(--secondary);
+  background: var(--code-bg);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1em 1.25em;
-  margin: 1em 0;
+  border-radius: 10px;
+  padding: 0.9em 1.1em;
+  margin: 1.1em 0;
   overflow-x: auto;
-  font-size: 0.875em;
+  font-size: 0.85em;
+  line-height: 1.6;
 }
 
 .tiptap-editor pre code {
   background: transparent;
   color: var(--foreground);
   padding: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  tab-size: 4;
+}
+
+/* Code block with header (language picker + copy) */
+.tiptap-editor .code-block {
+  margin: 1.1em 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.tiptap-editor .code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem 0.5rem 0.25rem 0.35rem;
+  background: var(--code-header-bg);
+  border-bottom: 1px solid var(--border);
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+  user-select: none;
+}
+
+.tiptap-editor .code-block-header select,
+.tiptap-editor .code-block-header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.45rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.tiptap-editor .code-block-header select {
+  appearance: none;
+  text-transform: lowercase;
+}
+
+.tiptap-editor .code-block-header select:disabled {
+  cursor: default;
+}
+
+.tiptap-editor .code-block-header select:hover:not(:disabled),
+.tiptap-editor .code-block-header button:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.tiptap-editor .code-block-header select:focus-visible,
+.tiptap-editor .code-block-header button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.tiptap-editor .code-block pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 
 /* Blockquotes */
 .tiptap-editor blockquote {
-  border-left: 3px solid var(--primary);
-  padding-left: 1em;
-  margin: 1em 0;
+  border-left: 3px solid var(--border);
+  padding: 0.1em 1em;
+  margin: 1.1em 0;
   color: var(--muted-foreground);
-  font-style: italic;
+}
+
+.tiptap-editor blockquote p {
+  margin: 0.5em 0;
+}
+
+/* GitHub-style alerts, detected by the Callouts extension */
+.tiptap-editor blockquote.md-callout {
+  border-left-color: var(--callout-color);
+  background: color-mix(in oklab, var(--callout-color) 9%, transparent);
+  border-radius: 0 8px 8px 0;
+  padding: 0.35em 1em;
+  color: var(--foreground);
+}
+
+.tiptap-editor blockquote.md-callout > p:first-child::first-line {
+  font-weight: 650;
+  color: var(--callout-color);
 }
 
 /* Horizontal rule */
 .tiptap-editor hr {
   border: none;
   border-top: 1px solid var(--border);
-  margin: 1.5em 0;
+  margin: 2em 0;
 }
 
 /* Lists */
 .tiptap-editor ul {
   list-style-type: disc;
-  padding-left: 1.5em;
-  margin: 0.5em 0;
+  padding-left: 1.6em;
+  margin: 0.6em 0;
 }
 
 .tiptap-editor ol {
   list-style-type: decimal;
-  padding-left: 1.5em;
-  margin: 0.5em 0;
+  padding-left: 1.6em;
+  margin: 0.6em 0;
 }
 
 .tiptap-editor li {
-  margin: 0.25em 0;
+  margin: 0.3em 0;
+}
+
+.tiptap-editor li::marker {
+  color: var(--muted-foreground);
 }
 
 .tiptap-editor li > p {
   margin: 0;
+}
+
+.tiptap-editor li > ul,
+.tiptap-editor li > ol {
+  margin: 0.2em 0;
 }
 
 /* Task list */
@@ -326,7 +465,7 @@ input, textarea, select {
 .tiptap-editor ul[data-type="taskList"] li {
   display: flex;
   align-items: flex-start;
-  gap: 0.5em;
+  gap: 0.6em;
 }
 
 .tiptap-editor ul[data-type="taskList"] li > label {
@@ -334,17 +473,25 @@ input, textarea, select {
   margin-top: 0.3em;
 }
 
+.tiptap-editor ul[data-type="taskList"] li > div > p {
+  margin: 0;
+}
+
 .tiptap-editor ul[data-type="taskList"] li > label input[type="checkbox"] {
   appearance: none;
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--border);
-  border-radius: 4px;
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  border-radius: 5px;
   cursor: pointer;
   display: grid;
   place-content: center;
   background: transparent;
-  transition: all 0.15s;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.tiptap-editor ul[data-type="taskList"] li > label input[type="checkbox"]:hover {
+  border-color: var(--primary);
 }
 
 .tiptap-editor ul[data-type="taskList"] li > label input[type="checkbox"]:checked {
@@ -355,8 +502,9 @@ input, textarea, select {
 .tiptap-editor ul[data-type="taskList"] li > label input[type="checkbox"]:checked::after {
   content: '✓';
   color: var(--primary-foreground);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
+  line-height: 1;
 }
 
 .tiptap-editor ul[data-type="taskList"] li[data-checked="true"] > div > p {
@@ -365,28 +513,48 @@ input, textarea, select {
 }
 
 /* Tables */
+.tiptap-editor .tableWrapper {
+  overflow-x: auto;
+  margin: 1.1em 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
 .tiptap-editor table {
   border-collapse: collapse;
   width: 100%;
-  margin: 1em 0;
-  overflow: hidden;
-  border-radius: 6px;
-  border: 1px solid var(--border);
+  margin: 0;
+  font-size: 0.93em;
 }
 
 .tiptap-editor table td,
 .tiptap-editor table th {
-  border: 1px solid var(--border);
-  padding: 0.5em 0.75em;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  padding: 0.55em 0.85em;
   vertical-align: top;
   min-width: 80px;
   position: relative;
 }
 
+.tiptap-editor table td:last-child,
+.tiptap-editor table th:last-child {
+  border-right: none;
+}
+
+.tiptap-editor table tr:last-child td {
+  border-bottom: none;
+}
+
 .tiptap-editor table th {
-  background: var(--secondary);
-  font-weight: 600;
+  background: color-mix(in oklab, var(--muted) 80%, transparent);
+  font-weight: 650;
   text-align: left;
+}
+
+.tiptap-editor table tbody tr:hover td {
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
 }
 
 .tiptap-editor table td > p,
@@ -395,13 +563,7 @@ input, textarea, select {
 }
 
 .tiptap-editor table .selectedCell {
-  background: var(--primary);
   background: oklch(from var(--primary) l c h / 0.15);
-}
-
-.tiptap-editor .tableWrapper {
-  overflow-x: auto;
-  margin: 1em 0;
 }
 
 .tiptap-editor .column-resize-handle {
@@ -422,7 +584,8 @@ input, textarea, select {
 .tiptap-editor img {
   max-width: 100%;
   height: auto;
-  border-radius: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
   margin: 1em 0;
 }
 
@@ -571,33 +734,37 @@ input, textarea, select {
   opacity: 0.7;
 }
 
-/* Lowlight syntax highlighting tokens */
+/* Syntax highlighting tokens (GitHub palettes, set per theme at the top of the editor block) */
 .tiptap-editor .hljs-comment,
-.tiptap-editor .hljs-quote { color: #6a737d; }
+.tiptap-editor .hljs-quote { color: var(--hl-comment); font-style: italic; }
+.tiptap-editor .hljs-keyword,
+.tiptap-editor .hljs-selector-tag,
+.tiptap-editor .hljs-doctag { color: var(--hl-keyword); }
+.tiptap-editor .hljs-string,
+.tiptap-editor .hljs-regexp,
+.tiptap-editor .hljs-symbol { color: var(--hl-string); }
+.tiptap-editor .hljs-number,
+.tiptap-editor .hljs-literal,
+.tiptap-editor .hljs-built_in,
+.tiptap-editor .hljs-type,
+.tiptap-editor .hljs-meta,
+.tiptap-editor .hljs-link,
+.tiptap-editor .hljs-attr,
+.tiptap-editor .hljs-selector-attr,
+.tiptap-editor .hljs-selector-pseudo { color: var(--hl-number); }
+.tiptap-editor .hljs-title,
+.tiptap-editor .hljs-section { color: var(--hl-title); }
 .tiptap-editor .hljs-variable,
 .tiptap-editor .hljs-template-variable,
-.tiptap-editor .hljs-attr,
+.tiptap-editor .hljs-params,
+.tiptap-editor .hljs-attribute { color: var(--hl-variable); }
 .tiptap-editor .hljs-tag,
 .tiptap-editor .hljs-name,
 .tiptap-editor .hljs-selector-id,
 .tiptap-editor .hljs-selector-class,
-.tiptap-editor .hljs-regexp,
-.tiptap-editor .hljs-deletion { color: #e06c75; }
-.tiptap-editor .hljs-number,
-.tiptap-editor .hljs-built_in,
-.tiptap-editor .hljs-literal,
-.tiptap-editor .hljs-type,
-.tiptap-editor .hljs-params,
-.tiptap-editor .hljs-meta,
-.tiptap-editor .hljs-link { color: #d19a66; }
-.tiptap-editor .hljs-string,
-.tiptap-editor .hljs-symbol,
 .tiptap-editor .hljs-bullet,
-.tiptap-editor .hljs-addition { color: #98c379; }
-.tiptap-editor .hljs-title,
-.tiptap-editor .hljs-section { color: #61afef; }
-.tiptap-editor .hljs-keyword,
-.tiptap-editor .hljs-selector-tag { color: #c678dd; }
+.tiptap-editor .hljs-addition { color: var(--hl-tag); }
+.tiptap-editor .hljs-deletion { color: var(--hl-deletion); }
 .tiptap-editor .hljs-emphasis { font-style: italic; }
 .tiptap-editor .hljs-strong { font-weight: 700; }
 /* Find in document (editor decorations and plain text viewer marks) */

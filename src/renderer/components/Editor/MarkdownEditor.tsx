@@ -51,7 +51,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
     contentType: 'markdown',
     editorProps: {
       attributes: {
-        class: 'tiptap-editor max-w-none p-6 min-h-full outline-none',
+        class: 'tiptap-editor mx-auto w-full max-w-[860px] px-12 pt-10 pb-24 min-h-full outline-none',
       },
     },
     onCreate: () => setReady(true),

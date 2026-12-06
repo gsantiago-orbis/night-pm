@@ -1,4 +1,5 @@
 import type { Extensions } from '@tiptap/core';
+import { ReactNodeViewRenderer } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { TableKit } from '@tiptap/extension-table';
@@ -23,6 +24,8 @@ import Mathematics from '@tiptap/extension-mathematics';
 import { IframeEmbed } from './IframeEmbed';
 import { FindInDocument } from './FindInDocument';
 import { TabBehavior } from './TabBehavior';
+import { Callouts } from './Callouts';
+import { CodeBlockView } from './CodeBlockView';
 
 const lowlight = createLowlight(common);
 
@@ -37,7 +40,11 @@ export function createEditorExtensions(): Extensions {
     TableKit.configure({ table: { resizable: true } }),
     TaskList,
     TaskItem.configure({ nested: true }),
-    CodeBlockLowlight.configure({ lowlight, enableTabIndentation: true, tabSize: 4 }),
+    CodeBlockLowlight.extend({
+      addNodeView() {
+        return ReactNodeViewRenderer(CodeBlockView);
+      },
+    }).configure({ lowlight, enableTabIndentation: true, tabSize: 4 }),
     ImageExt.configure({ inline: false, allowBase64: true }),
     Details,
     DetailsContent,
@@ -62,5 +69,6 @@ export function createEditorExtensions(): Extensions {
     IframeEmbed,
     FindInDocument,
     TabBehavior,
+    Callouts,
   ];
 }
