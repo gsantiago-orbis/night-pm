@@ -27,6 +27,7 @@ import { MediaInsertDialog, type MediaType } from './MediaInsertDialog';
 import { createEditorExtensions } from './extensions/createEditorExtensions';
 import { EditorFindBar } from './FindBarForEditor';
 import { isFindShortcut } from './find-matches';
+import { useDebouncedSave } from '../../hooks/useDebouncedSave';
 
 import 'katex/dist/katex.min.css';
 
@@ -34,11 +35,15 @@ interface MarkdownEditorProps { file: OpenFile; }
 
 export function MarkdownEditor({ file }: MarkdownEditorProps) {
   const updateFileContent = useAppStore((s) => s.updateFileContent);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [ready, setReady] = useState(false);
   const suppressFileWatch = useRef(false);
   const [showChat, setShowChat] = useState(false);
   const [mediaDialog, setMediaDialog] = useState<{ open: boolean; type: MediaType }>({ open: false, type: 'image' });
+
+  const saveMarkdown = useCallback(async (filePath: string, md: string) => {
+    try { suppressFileWatch.current = true; await window.appAPI.fs.writeFile(filePath, md); } catch (err) { console.error('Failed to save:', err); }
+  }, []);
+  const { schedule: scheduleSave, saveNow } = useDebouncedSave(file.path, saveMarkdown);
 
   const editor = useEditor({
     extensions: createEditorExtensions(),
@@ -53,8 +58,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
     onUpdate: ({ editor }) => {
       const md = editor.getMarkdown();
       updateFileContent(file.path, md);
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-      saveTimeoutRef.current = setTimeout(() => { saveMarkdown(file.path, md); }, 2000);
+      scheduleSave(md);
     },
   });
 
@@ -68,18 +72,9 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
     }
   }, [editor, file.path, file.content]);
 
-  useEffect(() => { return () => { if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current); }; }, []);
-
-  const saveMarkdown = useCallback(async (filePath: string, md: string) => {
-    try { suppressFileWatch.current = true; await window.appAPI.fs.writeFile(filePath, md); } catch (err) { console.error('Failed to save:', err); }
-  }, []);
-
   const handleManualSave = useCallback(() => {
-    if (editor) {
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-      saveMarkdown(file.path, editor.getMarkdown());
-    }
-  }, [editor, file.path, saveMarkdown]);
+    if (editor) void saveNow(editor.getMarkdown());
+  }, [editor, saveNow]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); handleManualSave(); } }
