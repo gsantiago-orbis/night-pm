@@ -1,6 +1,4 @@
 import { useEditor, EditorContent } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import { Markdown } from '@tiptap/markdown';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   TextB, TextItalic, TextStrikethrough, TextUnderline,
@@ -26,30 +24,11 @@ import { DocChatPanel } from './DocChatPanel';
 import { SlashCommandMenu } from './SlashCommandMenu';
 import { EditorBubbleMenu } from './EditorBubbleMenu';
 import { MediaInsertDialog, type MediaType } from './MediaInsertDialog';
-import { IframeEmbed } from './extensions/IframeEmbed';
+import { createEditorExtensions } from './extensions/createEditorExtensions';
+import { EditorFindBar } from './FindBarForEditor';
+import { isFindShortcut } from './find-matches';
 
-import { TableKit } from '@tiptap/extension-table';
-import TaskList from '@tiptap/extension-task-list';
-import TaskItem from '@tiptap/extension-task-item';
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import { common, createLowlight } from 'lowlight';
-import ImageExt from '@tiptap/extension-image';
-import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details';
-import Youtube from '@tiptap/extension-youtube';
-import Highlight from '@tiptap/extension-highlight';
-import Subscript from '@tiptap/extension-subscript';
-import Superscript from '@tiptap/extension-superscript';
-import { TextStyle } from '@tiptap/extension-text-style';
-import Color from '@tiptap/extension-color';
-import Placeholder from '@tiptap/extension-placeholder';
-import CharacterCount from '@tiptap/extension-character-count';
-import TextAlign from '@tiptap/extension-text-align';
-import Typography from '@tiptap/extension-typography';
-import Focus from '@tiptap/extension-focus';
-import Mathematics from '@tiptap/extension-mathematics';
 import 'katex/dist/katex.min.css';
-
-const lowlight = createLowlight(common);
 
 interface MarkdownEditorProps { file: OpenFile; }
 
@@ -62,38 +41,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
   const [mediaDialog, setMediaDialog] = useState<{ open: boolean; type: MediaType }>({ open: false, type: 'image' });
 
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        codeBlock: false,
-      }),
-      Markdown,
-      TableKit.configure({ table: { resizable: true } }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      CodeBlockLowlight.configure({ lowlight }),
-      ImageExt.configure({ inline: false, allowBase64: true }),
-      Details,
-      DetailsContent,
-      DetailsSummary,
-      Youtube.configure({ inline: false }),
-      Highlight.configure({ multicolor: true }),
-      Subscript,
-      Superscript,
-      TextStyle,
-      Color,
-      Placeholder.configure({
-        placeholder: ({ node }) => {
-          if (node.type.name === 'heading') return 'Heading';
-          return "Type '/' for commands...";
-        },
-      }),
-      CharacterCount,
-      TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      Typography,
-      Focus.configure({ className: 'has-focus', mode: 'deepest' }),
-      Mathematics,
-      IframeEmbed,
-    ],
+    extensions: createEditorExtensions(),
     content: file.content ?? '',
     contentType: 'markdown',
     editorProps: {
@@ -138,6 +86,11 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleManualSave]);
+
+  // Cmd/Ctrl+F while focus is in the toolbar or the editor pane (not the AI chat).
+  const onFindKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (editor && isFindShortcut(e)) { e.preventDefault(); editor.commands.openFind(); }
+  }, [editor]);
 
   const baseName = file.name.replace(/\.[^.]+$/, '');
 
@@ -246,7 +199,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-border bg-sidebar overflow-x-auto">
+      <div onKeyDown={onFindKeyDown} className="flex items-center gap-0.5 px-2 py-1.5 border-b border-border bg-sidebar overflow-x-auto">
         {renderToolGroup(tools)}
         <Separator orientation="vertical" className="h-4 mx-1" />
         {renderToolGroup(headingTools)}
@@ -289,10 +242,13 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
       <div className="flex-1 overflow-hidden">
         <Allotment>
           <Allotment.Pane>
-            <div className="h-full overflow-y-auto bg-background">
-              <EditorBubbleMenu editor={editor} />
-              <SlashCommandMenu editor={editor} onMediaInsert={openMediaDialog} />
-              <EditorContent editor={editor} className="min-h-full" />
+            <div className="relative h-full" onKeyDown={onFindKeyDown}>
+              <EditorFindBar editor={editor} />
+              <div className="h-full overflow-y-auto bg-background">
+                <EditorBubbleMenu editor={editor} />
+                <SlashCommandMenu editor={editor} onMediaInsert={openMediaDialog} />
+                <EditorContent editor={editor} className="min-h-full" />
+              </div>
             </div>
           </Allotment.Pane>
           {showChat && (

@@ -592,3 +592,15 @@ input, textarea, select {
 .tiptap-editor .hljs-selector-tag { color: #c678dd; }
 .tiptap-editor .hljs-emphasis { font-style: italic; }
 .tiptap-editor .hljs-strong { font-weight: 700; }
+
+/* Find in document (editor decorations and plain text viewer marks) */
+.find-match {
+  background-color: oklch(from var(--color-tone-yellow) l c h / 0.35);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0;
+}
+.find-match.find-match-current {
+  background-color: oklch(from var(--color-tone-peach) l c h / 0.6);
+  outline: 1px solid var(--color-tone-peach);
+}
