@@ -6,7 +6,7 @@ import { registerShortcuts, unregisterShortcuts } from './main/shortcuts';
 import { startConversation, sendFollowup, stopConversation, listSessions, getActiveProviderId } from './main/engine';
 import { loadSettings, saveSettings } from './main/settings';
 import { detectProviders } from './main/detect-providers';
-import { scanProjectTree } from './main/utils';
+import { isProjectDirectory, scanProjectTree } from './main/utils';
 import { startMcpHttpServer, stopMcpHttpServer, getStatus as getMcpStatus } from './main/mcp-http';
 import * as fsPromises from 'node:fs/promises';
 import * as path from 'node:path';
@@ -59,7 +59,10 @@ app.on('ready', () => {
   createMainWindow();
 
   const settings = await loadSettings();
-  activeProjectPath = settings.selectedProjectPath || null;
+  // A persisted selection that is no longer a project (e.g. saved before projects were validated) is dropped.
+  activeProjectPath = settings.selectedProjectPath && (await isProjectDirectory(settings.selectedProjectPath))
+    ? settings.selectedProjectPath
+    : null;
   rootDirPath = settings.lastProjectPath || null;
 
   ipcMain.handle('settings:get', () => loadSettings());
@@ -68,9 +71,15 @@ app.on('ready', () => {
     return saveSettings(newSettings as Parameters<typeof saveSettings>[0]);
   });
 
-  ipcMain.handle('app:setActiveProject', async (_event, projectPath: string) => {
+  // Only project folders (containing BRAND.projectFile) may become active. Returns whether it was accepted.
+  ipcMain.handle('app:setActiveProject', async (_event, projectPath: string): Promise<boolean> => {
+    if (typeof projectPath !== 'string' || !(await isProjectDirectory(projectPath))) return false;
     setActiveProject(projectPath);
+    return true;
   });
+  ipcMain.handle('project:isProject', async (_event, dirPath: string): Promise<boolean> =>
+    typeof dirPath === 'string' && (await isProjectDirectory(dirPath)),
+  );
 
   // ── Provider detection ──
   ipcMain.handle('ai:detect-providers', () => detectProviders());
@@ -103,7 +112,7 @@ app.on('ready', () => {
   ipcMain.handle('ai:thought', async (event, text: string, filePath?: string, projectPath?: string) => {
     const win = BrowserWindow.fromWebContents(event.sender) || getThoughtsWindow();
 
-    if (projectPath) {
+    if (projectPath && (await isProjectDirectory(projectPath))) {
       setActiveProject(projectPath);
     }
 

@@ -199,7 +199,8 @@ export interface ProviderAvailability {
 
 export interface AppAPI {
   app: {
-    setActiveProject: (projectPath: string) => Promise<void>;
+    /** Resolves true when accepted; false when the path is not a project folder (BRAND.projectFile missing). */
+    setActiveProject: (projectPath: string) => Promise<boolean>;
     onActiveProjectChanged: (callback: (projectPath: string) => void) => () => void;
   };
   window: {
@@ -262,6 +263,7 @@ export interface AppAPI {
   project: {
     scaffold: (parentPath: string, name: string) => Promise<string>;
     list: () => Promise<ProjectEntry[]>;
+    isProject: (dirPath: string) => Promise<boolean>;
   };
   mcp: {
     status: () => Promise<McpServerStatus>;

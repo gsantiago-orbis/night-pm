@@ -10,6 +10,7 @@ import * as path from 'node:path';
 import { z } from 'zod';
 import { readJsonFile, readTextFile, writeJsonFile } from './file-io';
 import { BRAND } from '../brand';
+import { isProjectDirectory } from './utils';
 
 /** Single return format for all tools; used by both mcp-http and mcp-tools. */
 export type ToolResult = {
@@ -637,6 +638,11 @@ export async function projectSetActive(
   args: { path: string },
 ): Promise<ToolResult> {
   if (ctx.setActiveProject) {
+    if (!path.isAbsolute(args.path) || !(await isProjectDirectory(args.path))) {
+      return err(
+        `"${args.path}" is not a project: it must be an absolute path to a folder containing ${BRAND.projectFile}. Use project_list to find projects.`,
+      );
+    }
     ctx.setActiveProject(args.path);
     return ok(`Active project set to "${args.path}"`);
   }
