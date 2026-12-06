@@ -664,12 +664,6 @@ input, textarea, select {
   opacity: 0.5;
 }
 
-/* Focus ring for has-focus class */
-.tiptap-editor .has-focus {
-  border-radius: 4px;
-  box-shadow: 0 0 0 2px oklch(from var(--primary) l c h / 0.2);
-}
-
 /* Highlight marks */
 .tiptap-editor mark {
   padding: 0.1em 0.2em;

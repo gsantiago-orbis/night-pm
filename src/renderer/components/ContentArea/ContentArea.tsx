@@ -54,7 +54,7 @@ export function ContentArea() {
     case 'standup':
       return <StandupView file={activeFile} />;
     case 'markdown':
-      return <MarkdownEditor file={activeFile} />;
+      return <MarkdownEditor key={activeFile.path} file={activeFile} />;
     default:
       return <PlainTextViewer file={activeFile} />;
   }

@@ -1,25 +1,8 @@
 import { useEditor, EditorContent } from '@tiptap/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  TextB, TextItalic, TextStrikethrough, TextUnderline,
-  TextHOne, TextHTwo, TextHThree,
-  ListBullets, ListNumbers, ListChecks, Code, Quotes, Minus,
-  ArrowCounterClockwise, ArrowClockwise, FloppyDisk, ChatCircle,
-  Table as TableIcon, Image as ImageIcon, TextAlignLeft, TextAlignCenter,
-  TextAlignRight, Highlighter, YoutubeLogo,
-  MathOperations, CaretRight, Browser, Export, FileHtml, FilePdf,
-} from '@phosphor-icons/react';
+import { useCallback, useEffect, useState } from 'react';
 import { Allotment } from 'allotment';
-import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { Separator } from '@/components/ui/separator';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
 import type { OpenFile } from '../../types';
 import { buildExportHtml, replaceIframesWithScreenshots } from './export-html';
-import { useAppStore } from '../../store';
 import { DocChatPanel } from './DocChatPanel';
 import { SlashCommandMenu } from './SlashCommandMenu';
 import { EditorBubbleMenu } from './EditorBubbleMenu';
@@ -28,27 +11,47 @@ import { createEditorExtensions } from './extensions/createEditorExtensions';
 import { EditorFindBar } from './FindBarForEditor';
 import { isFindShortcut } from './find-matches';
 import { useDebouncedSave } from '../../hooks/useDebouncedSave';
+import { EditorToolbar } from './EditorToolbar';
+import { once, RecentValues } from '../../lib/editor-sync';
+import { useAppStore } from '../../store';
 
 import 'katex/dist/katex.min.css';
 
 interface MarkdownEditorProps { file: OpenFile; }
 
+/** Pause after the last keystroke before the store mirrors the editor's markdown. */
+const STORE_SYNC_MS = 250;
+/** Pause after the last keystroke before the file is written. */
+const DISK_SAVE_MS = 2000;
+
 export function MarkdownEditor({ file }: MarkdownEditorProps) {
   const updateFileContent = useAppStore((s) => s.updateFileContent);
   const [ready, setReady] = useState(false);
-  const suppressFileWatch = useRef(false);
   const [showChat, setShowChat] = useState(false);
   const [mediaDialog, setMediaDialog] = useState<{ open: boolean; type: MediaType }>({ open: false, type: 'image' });
+  // Markdown this editor loaded or produced. A file change matching one of these is our own echo.
+  const [known] = useState(() => new RecentValues(4, file.content));
 
-  const saveMarkdown = useCallback(async (filePath: string, md: string) => {
-    try { suppressFileWatch.current = true; await window.appAPI.fs.writeFile(filePath, md); } catch (err) { console.error('Failed to save:', err); }
-  }, []);
-  const { schedule: scheduleSave, saveNow } = useDebouncedSave(file.path, saveMarkdown);
+  const writeToDisk = useCallback(async (filePath: string, md: string) => {
+    known.add(md);
+    try { await window.appAPI.fs.writeFile(filePath, md); } catch (err) { console.error('Failed to save:', err); }
+  }, [known]);
+  const mirrorToStore = useCallback((filePath: string, md: string) => {
+    known.add(md);
+    updateFileContent(filePath, md);
+  }, [known, updateFileContent]);
+
+  const { schedule: scheduleDisk, saveNow: saveDiskNow, isPending: diskPending } =
+    useDebouncedSave(file.path, writeToDisk, DISK_SAVE_MS);
+  const { schedule: scheduleStore, saveNow: saveStoreNow, isPending: storePending } =
+    useDebouncedSave(file.path, mirrorToStore, STORE_SYNC_MS);
 
   const editor = useEditor({
     extensions: createEditorExtensions(),
     content: file.content ?? '',
     contentType: 'markdown',
+    // The toolbar and counters subscribe to what they show; the editor shell must not re-render per transaction.
+    shouldRerenderOnTransaction: false,
     editorProps: {
       attributes: {
         class: 'tiptap-editor mx-auto w-full max-w-[860px] px-12 pt-10 pb-24 min-h-full outline-none',
@@ -56,25 +59,28 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
     },
     onCreate: () => setReady(true),
     onUpdate: ({ editor }) => {
-      const md = editor.getMarkdown();
-      updateFileContent(file.path, md);
-      scheduleSave(md);
+      // Serialising the whole document is O(size): do it once per pause, shared by both consumers.
+      const markdown = once(() => editor.getMarkdown());
+      scheduleStore(markdown);
+      scheduleDisk(markdown);
     },
   });
 
+  // Apply edits made outside this editor (another app, an AI tool). Our own saves echo back through the
+  // file watcher; those are recognised by content. While local edits are pending the user's text wins.
   useEffect(() => {
-    if (editor && file.content !== undefined) {
-      if (suppressFileWatch.current) { suppressFileWatch.current = false; return; }
-      const currentMd = editor.getMarkdown();
-      if (file.content !== currentMd) {
-        editor.commands.setContent(file.content, { contentType: 'markdown' });
-      }
-    }
-  }, [editor, file.path, file.content]);
+    if (!editor || file.content === undefined) return;
+    if (known.has(file.content) || diskPending() || storePending()) return;
+    known.add(file.content);
+    editor.commands.setContent(file.content, { contentType: 'markdown' });
+  }, [editor, file.content, known, diskPending, storePending]);
 
   const handleManualSave = useCallback(() => {
-    if (editor) void saveNow(editor.getMarkdown());
-  }, [editor, saveNow]);
+    if (!editor) return;
+    const markdown = once(() => editor.getMarkdown());
+    void saveStoreNow(markdown);
+    void saveDiskNow(markdown);
+  }, [editor, saveStoreNow, saveDiskNow]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); handleManualSave(); } }
@@ -139,101 +145,20 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
 
   if (!editor || !ready) return null;
 
-  const charCount = editor.storage.characterCount;
-
-  const tools: { icon: React.ElementType; action: () => void; active?: boolean; label: string }[] = [
-    { icon: TextB, action: () => editor.chain().focus().toggleBold().run(), active: editor.isActive('bold'), label: 'Bold' },
-    { icon: TextItalic, action: () => editor.chain().focus().toggleItalic().run(), active: editor.isActive('italic'), label: 'Italic' },
-    { icon: TextUnderline, action: () => editor.chain().focus().toggleUnderline().run(), active: editor.isActive('underline'), label: 'Underline' },
-    { icon: TextStrikethrough, action: () => editor.chain().focus().toggleStrike().run(), active: editor.isActive('strike'), label: 'Strikethrough' },
-    { icon: Highlighter, action: () => editor.chain().focus().toggleHighlight().run(), active: editor.isActive('highlight'), label: 'Highlight' },
-  ];
-
-  const headingTools: { icon: React.ElementType; action: () => void; active?: boolean; label: string }[] = [
-    { icon: TextHOne, action: () => editor.chain().focus().toggleHeading({ level: 1 }).run(), active: editor.isActive('heading', { level: 1 }), label: 'Heading 1' },
-    { icon: TextHTwo, action: () => editor.chain().focus().toggleHeading({ level: 2 }).run(), active: editor.isActive('heading', { level: 2 }), label: 'Heading 2' },
-    { icon: TextHThree, action: () => editor.chain().focus().toggleHeading({ level: 3 }).run(), active: editor.isActive('heading', { level: 3 }), label: 'Heading 3' },
-  ];
-
-  const listTools: { icon: React.ElementType; action: () => void; active?: boolean; label: string }[] = [
-    { icon: ListBullets, action: () => editor.chain().focus().toggleBulletList().run(), active: editor.isActive('bulletList'), label: 'Bullet List' },
-    { icon: ListNumbers, action: () => editor.chain().focus().toggleOrderedList().run(), active: editor.isActive('orderedList'), label: 'Ordered List' },
-    { icon: ListChecks, action: () => editor.chain().focus().toggleTaskList().run(), active: editor.isActive('taskList'), label: 'Task List' },
-  ];
-
-  const blockTools: { icon: React.ElementType; action: () => void; active?: boolean; label: string }[] = [
-    { icon: Code, action: () => editor.chain().focus().toggleCodeBlock().run(), active: editor.isActive('codeBlock'), label: 'Code Block' },
-    { icon: Quotes, action: () => editor.chain().focus().toggleBlockquote().run(), active: editor.isActive('blockquote'), label: 'Blockquote' },
-    { icon: Minus, action: () => editor.chain().focus().setHorizontalRule().run(), label: 'Horizontal Rule' },
-    { icon: TableIcon, action: insertTable, label: 'Insert Table' },
-    { icon: ImageIcon, action: () => openMediaDialog('image'), label: 'Insert Image' },
-    { icon: YoutubeLogo, action: () => openMediaDialog('youtube'), label: 'YouTube Video' },
-    { icon: Browser, action: () => openMediaDialog('embed'), label: 'Embed URL' },
-    { icon: MathOperations, action: insertMath, label: 'Math Formula' },
-    { icon: CaretRight, action: () => editor.chain().focus().setDetails().run(), label: 'Collapsible Section' },
-  ];
-
-  const alignTools: { icon: React.ElementType; action: () => void; active?: boolean; label: string }[] = [
-    { icon: TextAlignLeft, action: () => editor.chain().focus().setTextAlign('left').run(), active: editor.isActive({ textAlign: 'left' }), label: 'Align Left' },
-    { icon: TextAlignCenter, action: () => editor.chain().focus().setTextAlign('center').run(), active: editor.isActive({ textAlign: 'center' }), label: 'Align Center' },
-    { icon: TextAlignRight, action: () => editor.chain().focus().setTextAlign('right').run(), active: editor.isActive({ textAlign: 'right' }), label: 'Align Right' },
-  ];
-
-  function renderToolGroup(group: typeof tools) {
-    return group.map((t) => (
-      <Tooltip key={t.label}>
-        <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon" className={cn('h-7 w-7', t.active && 'bg-primary/20 text-primary')} onClick={t.action}>
-            <t.icon size={14} />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" className="text-xs">{t.label}</TooltipContent>
-      </Tooltip>
-    ));
-  }
-
   return (
     <div className="h-full flex flex-col">
-      <div onKeyDown={onFindKeyDown} className="flex items-center gap-0.5 px-2 py-1.5 border-b border-border bg-sidebar overflow-x-auto">
-        {renderToolGroup(tools)}
-        <Separator orientation="vertical" className="h-4 mx-1" />
-        {renderToolGroup(headingTools)}
-        <Separator orientation="vertical" className="h-4 mx-1" />
-        {renderToolGroup(listTools)}
-        <Separator orientation="vertical" className="h-4 mx-1" />
-        {renderToolGroup(blockTools)}
-        <Separator orientation="vertical" className="h-4 mx-1" />
-        {renderToolGroup(alignTools)}
-        <Separator orientation="vertical" className="h-4 mx-1" />
-        <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => editor.chain().focus().undo().run()}><ArrowCounterClockwise size={14} /></Button></TooltipTrigger><TooltipContent side="bottom" className="text-xs">Undo</TooltipContent></Tooltip>
-        <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => editor.chain().focus().redo().run()}><ArrowClockwise size={14} /></Button></TooltipTrigger><TooltipContent side="bottom" className="text-xs">Redo</TooltipContent></Tooltip>
-        <div className="flex-1" />
-        <span className="text-[10px] text-muted-foreground tabular-nums mr-2">
-          {charCount.characters()} chars &middot; {charCount.words()} words
-        </span>
-        <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className={cn('h-7 w-7', showChat && 'bg-primary/20 text-primary')} onClick={() => setShowChat(!showChat)}><ChatCircle size={14} /></Button></TooltipTrigger><TooltipContent side="bottom" className="text-xs">AI Chat</TooltipContent></Tooltip>
-        <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleManualSave}><FloppyDisk size={14} /></Button></TooltipTrigger><TooltipContent side="bottom" className="text-xs">Save</TooltipContent></Tooltip>
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7"><Export size={14} /></Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="text-xs">Export</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end" className="min-w-[160px]">
-            <DropdownMenuItem onClick={exportAsHtml}>
-              <FileHtml size={16} />
-              Export as HTML
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={exportAsPdf}>
-              <FilePdf size={16} />
-              Export as PDF
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <EditorToolbar
+        editor={editor}
+        showChat={showChat}
+        onToggleChat={() => setShowChat((v) => !v)}
+        onSave={handleManualSave}
+        onExportHtml={exportAsHtml}
+        onExportPdf={exportAsPdf}
+        onInsertTable={insertTable}
+        onInsertMath={insertMath}
+        onOpenMedia={openMediaDialog}
+        onFindKeyDown={onFindKeyDown}
+      />
       <div className="flex-1 overflow-hidden">
         <Allotment>
           <Allotment.Pane>
