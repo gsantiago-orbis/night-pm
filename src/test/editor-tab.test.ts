@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
+import { serializeMarkdown } from '../renderer/lib/editor-sync';
 import { createEditorExtensions } from '../renderer/components/Editor/extensions/createEditorExtensions';
 
 const editors: Editor[] = [];
@@ -28,8 +29,7 @@ function cursorAfter(e: Editor, needle: string, offset = 0) {
 // getMarkdown() appends an `&nbsp;` paragraph when the document ends in an empty
 // trailing paragraph (after lists, headings, code). That is existing editor
 // behaviour unrelated to Tab, so the helpers normalise it away.
-const clean = (md: string) => md.replace(/\n\n&nbsp;$/, '');
-const md = (e: Editor) => clean(e.getMarkdown());
+const md = (e: Editor) => serializeMarkdown(e).replace(/\n$/, '');
 const roundTrip = (e: Editor) => {
   const out = md(e);
   const e2 = make(out);

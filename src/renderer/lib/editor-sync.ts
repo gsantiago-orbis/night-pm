@@ -32,3 +32,20 @@ export class RecentValues {
     return this.values.includes(value);
   }
 }
+
+/** The part of a Tiptap editor that {@link serializeMarkdown} needs. */
+interface MarkdownSource {
+  getMarkdown(): string;
+}
+
+/**
+ * The text saved to disk for the editor's document.
+ *
+ * `getMarkdown()` writes a trailing empty paragraph (what Enter at the end of a
+ * list, heading or code block leaves behind) as `&nbsp;`, which then lands in
+ * the file. Drop those and end the file with exactly one newline.
+ */
+export function serializeMarkdown(editor: MarkdownSource): string {
+  const text = editor.getMarkdown().replace(/(?:\s*\n\n&nbsp;)+\s*$/, '').replace(/\s+$/, '');
+  return text ? `${text}\n` : '';
+}

@@ -12,7 +12,7 @@ import { EditorFindBar } from './FindBarForEditor';
 import { isFindShortcut } from './find-matches';
 import { useDebouncedSave } from '../../hooks/useDebouncedSave';
 import { EditorToolbar } from './EditorToolbar';
-import { once, RecentValues } from '../../lib/editor-sync';
+import { once, RecentValues, serializeMarkdown } from '../../lib/editor-sync';
 import { useAppStore } from '../../store';
 
 import 'katex/dist/katex.min.css';
@@ -60,7 +60,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
     onCreate: () => setReady(true),
     onUpdate: ({ editor }) => {
       // Serialising the whole document is O(size): do it once per pause, shared by both consumers.
-      const markdown = once(() => editor.getMarkdown());
+      const markdown = once(() => serializeMarkdown(editor));
       scheduleStore(markdown);
       scheduleDisk(markdown);
     },
@@ -77,7 +77,7 @@ export function MarkdownEditor({ file }: MarkdownEditorProps) {
 
   const handleManualSave = useCallback(() => {
     if (!editor) return;
-    const markdown = once(() => editor.getMarkdown());
+    const markdown = once(() => serializeMarkdown(editor));
     void saveStoreNow(markdown);
     void saveDiskNow(markdown);
   }, [editor, saveStoreNow, saveDiskNow]);

@@ -24,6 +24,7 @@ import { IframeEmbed } from './IframeEmbed';
 import { FindInDocument } from './FindInDocument';
 import { TabBehavior } from './TabBehavior';
 import { Callouts } from './Callouts';
+import { FrontMatter } from './FrontMatter';
 import { LightPlaceholder } from './LightPlaceholder';
 import { CodeBlockView } from './CodeBlockView';
 import { createCodeHighlightPlugin, type Lowlight } from './CodeHighlight';
@@ -41,6 +42,7 @@ export function createEditorExtensions(): Extensions {
   return [
     StarterKit.configure({ codeBlock: false }),
     Markdown,
+    FrontMatter,
     TableKit.configure({ table: { resizable: true } }),
     TaskList,
     TaskItem.configure({ nested: true }),

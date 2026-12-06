@@ -801,3 +801,30 @@ input, textarea, select {
 .md-callout-important { --callout-color: #8b5cf6; }
 .md-callout-warning { --callout-color: var(--color-tone-yellow); }
 .md-callout-caution { --callout-color: var(--color-tone-red); }
+
+/* YAML front matter, shown as a "Properties" box above the document. */
+.tiptap-editor pre[data-front-matter] {
+  position: relative;
+  margin: 0 0 1.5rem;
+  padding: 1.75rem 1rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  color: var(--muted-foreground);
+}
+.tiptap-editor pre[data-front-matter]::before {
+  content: 'Properties';
+  position: absolute;
+  top: 0.45rem;
+  left: 1rem;
+  font-family: inherit;
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.tiptap-editor pre[data-front-matter] code { font: inherit; background: none; padding: 0; }
