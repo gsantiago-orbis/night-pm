@@ -6,6 +6,7 @@ import { registerShortcuts, unregisterShortcuts } from './main/shortcuts';
 import { startConversation, sendFollowup, stopConversation, listSessions, getActiveProviderId } from './main/engine';
 import { loadSettings, saveSettings } from './main/settings';
 import { detectProviders } from './main/detect-providers';
+import { trackThought, withActionRecording } from './main/thought-actions';
 import { scanProjectTree } from './main/utils';
 import { startMcpHttpServer, stopMcpHttpServer, getStatus as getMcpStatus } from './main/mcp-http';
 import * as fsPromises from 'node:fs/promises';
@@ -120,12 +121,15 @@ app.on('ready', () => {
       thoughts = JSON.parse(raw);
     } catch { /* empty */ }
     const logText = filePath ? `Re ${path.basename(filePath)}: ${text}` : text;
-    thoughts.push({ thought: logText, actionsTriggered: [], createdOn: new Date().toISOString() });
+    // actionsTriggered starts empty; the engine records the tools that actually run (see thought-actions.ts).
+    const entry = { thought: logText, actionsTriggered: [] as string[], createdOn: new Date().toISOString() };
+    thoughts.push(entry);
     await fsPromises.mkdir(path.dirname(thoughtsPath), { recursive: true });
     await fsPromises.writeFile(thoughtsPath, JSON.stringify(thoughts, null, 2), 'utf-8');
 
-    const send = (ch: string, ...args: unknown[]) => sendToWindow(win, ch, ...args);
     const key = filePath ? `doc:${filePath}` : 'thought';
+    trackThought(key, thoughtsPath, entry);
+    const send = withActionRecording(key, (ch, ...args) => sendToWindow(win, ch, ...args), 'ai:message', 'ai:done');
     const prompt = filePath
       ? `The user is editing the document at: ${filePath}\n\n${text}`
       : text;
@@ -139,8 +143,8 @@ app.on('ready', () => {
 
   ipcMain.handle('ai:thought-followup', async (event, text: string, filePath?: string) => {
     const win = BrowserWindow.fromWebContents(event.sender) || getThoughtsWindow();
-    const send = (ch: string, ...args: unknown[]) => sendToWindow(win, ch, ...args);
     const key = filePath ? `doc:${filePath}` : 'thought';
+    const send = withActionRecording(key, (ch, ...args) => sendToWindow(win, ch, ...args), 'ai:message', 'ai:done');
     await sendFollowup(key, text, send, 'ai:message', 'ai:progress', 'ai:done');
   });
 
