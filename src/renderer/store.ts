@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { OpenFile, DirEntry } from './types';
+import { flushPendingSaves } from './pendingSaves';
 
 interface AppState {
   rootPath: string | null;
@@ -16,12 +17,15 @@ interface AppState {
   setFileTree: (tree: DirEntry[]) => void;
   openFile: (file: OpenFile) => void;
   closeFile: (path: string) => void;
+  closeAllFiles: () => void;
+  closeOtherFiles: (keepPath: string) => void;
+  closeFilesToRight: (path: string) => void;
   setActiveFile: (path: string | null) => void;
   updateFileContent: (path: string, content: string) => void;
   setSidebarWidth: (width: number) => void;
 }
 
-export const useAppStore = create<AppState>((set) => ({
+export const useAppStore = create<AppState>((set, get) => ({
   rootPath: null,
   selectedProjectPath: null,
   projectPaths: [],
@@ -47,7 +51,9 @@ export const useAppStore = create<AppState>((set) => ({
       };
     }),
 
-  closeFile: (filePath) =>
+  closeFile: (filePath) => {
+    if (!get().openFiles.some((f) => f.path === filePath)) return;
+    void flushPendingSaves([filePath]);
     set((state) => {
       const newFiles = state.openFiles.filter((f) => f.path !== filePath);
       let newActive = state.activeFilePath;
@@ -56,7 +62,40 @@ export const useAppStore = create<AppState>((set) => ({
         newActive = newFiles[Math.min(idx, newFiles.length - 1)]?.path ?? null;
       }
       return { openFiles: newFiles, activeFilePath: newActive };
-    }),
+    });
+  },
+
+  closeAllFiles: () => {
+    const { openFiles } = get();
+    if (openFiles.length === 0 && get().activeFilePath === null) return;
+    void flushPendingSaves(openFiles.map((f) => f.path));
+    set({ openFiles: [], activeFilePath: null });
+  },
+
+  // Keeps only keepPath (and activates it). Unknown keepPath is a no-op so a stale
+  // menu can never wipe every tab.
+  closeOtherFiles: (keepPath) => {
+    const { openFiles } = get();
+    if (!openFiles.some((f) => f.path === keepPath)) return;
+    const closing = openFiles.filter((f) => f.path !== keepPath);
+    void flushPendingSaves(closing.map((f) => f.path));
+    set((state) => ({
+      openFiles: state.openFiles.filter((f) => f.path === keepPath),
+      activeFilePath: keepPath,
+    }));
+  },
+
+  // Closes every tab after `path`. If the active tab was closed, `path` becomes active.
+  closeFilesToRight: (filePath) => {
+    const { openFiles, activeFilePath } = get();
+    const idx = openFiles.findIndex((f) => f.path === filePath);
+    if (idx === -1 || idx === openFiles.length - 1) return;
+    const closing = openFiles.slice(idx + 1);
+    void flushPendingSaves(closing.map((f) => f.path));
+    const kept = openFiles.slice(0, idx + 1);
+    const activeClosed = closing.some((f) => f.path === activeFilePath);
+    set({ openFiles: kept, activeFilePath: activeClosed ? filePath : activeFilePath });
+  },
 
   setActiveFile: (path) => set({ activeFilePath: path }),
 
