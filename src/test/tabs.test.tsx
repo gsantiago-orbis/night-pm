@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { useAppStore } from '../renderer/store';
 import { TabBar } from '../renderer/components/TabBar/TabBar';
-import { registerPendingSave, flushPendingSaves } from '../renderer/pendingSaves';
+import { registerPendingSave, flushPendingSaves, hasPendingSave } from '../renderer/pendingSaves';
+import { relativePath } from '../renderer/lib/paths';
+import * as clipboard from '../renderer/lib/clipboard';
 
 const f = (n: string) => ({ path: `/p/${n}.md`, name: `${n}.md`, content: n });
 const paths = () => useAppStore.getState().openFiles.map((x) => x.path);
@@ -13,6 +15,8 @@ function seed(names: string[], activeName: string | null) {
   useAppStore.setState({
     openFiles: names.map(f),
     activeFilePath: activeName ? `/p/${activeName}.md` : null,
+    pinnedPaths: [],
+    rootPath: '/p',
   });
 }
 
@@ -135,7 +139,8 @@ describe('TabBar menu', () => {
     openMenu('b.md');
     expect(await screen.findByRole('menu')).toBeTruthy();
     expect(screen.getAllByRole('menuitem').map((e) => e.textContent)).toEqual([
-      'Close', 'Close Others', 'Close to the Right', 'Close All',
+      'Close', 'Close Others', 'Close to the Left', 'Close to the Right', 'Close Saved', 'Close All',
+      'Copy Path', 'Copy Relative Path', expect.stringMatching(/Reveal in Finder|Show in File Explorer/), 'Pin Tab',
     ]);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Close Others' }));
     expect(paths()).toEqual(['/p/b.md']);
@@ -163,5 +168,152 @@ describe('TabBar menu', () => {
     expect(paths()).toHaveLength(2);
     fireEvent(tab, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
     expect(paths()).toEqual(['/p/a.md']);
+  });
+});
+
+describe('closeFilesToLeft', () => {
+  it('closes tabs before the given one and keeps a surviving active tab', () => {
+    seed(['a', 'b', 'c', 'd'], 'd');
+    useAppStore.getState().closeFilesToLeft('/p/c.md');
+    expect(paths()).toEqual(['/p/c.md', '/p/d.md']);
+    expect(active()).toBe('/p/d.md');
+  });
+  it('activates the anchor when the active tab was closed', () => {
+    seed(['a', 'b', 'c'], 'a');
+    useAppStore.getState().closeFilesToLeft('/p/c.md');
+    expect(paths()).toEqual(['/p/c.md']);
+    expect(active()).toBe('/p/c.md');
+  });
+  it('is a no-op for the first tab and for an unknown path', () => {
+    seed(['a', 'b'], 'b');
+    useAppStore.getState().closeFilesToLeft('/p/a.md');
+    useAppStore.getState().closeFilesToLeft('/p/missing.md');
+    expect(paths()).toEqual(['/p/a.md', '/p/b.md']);
+  });
+});
+
+describe('pinned tabs', () => {
+  it('pinning moves a tab to the end of the pinned group; unpinning puts it first among the rest', () => {
+    seed(['a', 'b', 'c', 'd'], 'a');
+    const { togglePin } = useAppStore.getState();
+    togglePin('/p/c.md');
+    expect(paths()).toEqual(['/p/c.md', '/p/a.md', '/p/b.md', '/p/d.md']);
+    togglePin('/p/d.md');
+    expect(paths()).toEqual(['/p/c.md', '/p/d.md', '/p/a.md', '/p/b.md']);
+    expect(useAppStore.getState().pinnedPaths).toEqual(['/p/c.md', '/p/d.md']);
+    togglePin('/p/c.md');
+    expect(paths()).toEqual(['/p/d.md', '/p/c.md', '/p/a.md', '/p/b.md']);
+    expect(useAppStore.getState().pinnedPaths).toEqual(['/p/d.md']);
+  });
+  it('ignores an unknown path', () => {
+    seed(['a'], 'a');
+    useAppStore.getState().togglePin('/p/missing.md');
+    expect(useAppStore.getState().pinnedPaths).toEqual([]);
+  });
+  it('survives Close All, Close Others, Close to the Left and Close to the Right', () => {
+    for (const close of [
+      () => useAppStore.getState().closeAllFiles(),
+      () => useAppStore.getState().closeOtherFiles('/p/c.md'),
+      () => useAppStore.getState().closeFilesToLeft('/p/d.md'),
+      () => useAppStore.getState().closeFilesToRight('/p/b.md'),
+    ]) {
+      seed(['a', 'b', 'c', 'd'], 'a');
+      useAppStore.getState().togglePin('/p/b.md');
+      close();
+      expect(paths()).toContain('/p/b.md');
+    }
+  });
+  it('Close All leaves the pinned tab active; closing it explicitly unpins it', () => {
+    seed(['a', 'b'], 'a');
+    useAppStore.getState().togglePin('/p/b.md');
+    useAppStore.getState().closeAllFiles();
+    expect(paths()).toEqual(['/p/b.md']);
+    expect(active()).toBe('/p/b.md');
+    useAppStore.getState().closeFile('/p/b.md');
+    expect(paths()).toEqual([]);
+    expect(useAppStore.getState().pinnedPaths).toEqual([]);
+    expect(active()).toBeNull();
+  });
+});
+
+describe('closeSavedFiles', () => {
+  it('keeps tabs with an edit waiting to be written and closes the rest', () => {
+    seed(['a', 'b', 'c'], 'a');
+    const off = registerPendingSave('/p/b.md', () => undefined, () => true);
+    const idle = registerPendingSave('/p/c.md', () => undefined, () => false);
+    expect(hasPendingSave('/p/b.md')).toBe(true);
+    expect(hasPendingSave('/p/c.md')).toBe(false);
+    expect(hasPendingSave('/p/a.md')).toBe(false);
+    useAppStore.getState().closeSavedFiles();
+    expect(paths()).toEqual(['/p/b.md']);
+    expect(active()).toBe('/p/b.md');
+    off();
+    idle();
+    expect(hasPendingSave('/p/b.md')).toBe(false);
+  });
+});
+
+describe('relativePath', () => {
+  it.each([
+    ['/p', '/p/notes/a.md', 'notes/a.md'],
+    ['/p/', '/p/a.md', 'a.md'],
+    ['C:\\work\\p', 'C:\\work\\p\\docs\\a.md', 'docs/a.md'],
+  ])('%s + %s -> %s', (root, target, expected) => {
+    expect(relativePath(root, target)).toBe(expected);
+  });
+  it('returns the full path outside the root, a sibling with the same prefix, or without a root', () => {
+    expect(relativePath('/p', '/q/a.md')).toBe('/q/a.md');
+    expect(relativePath('/p', '/pp/a.md')).toBe('/pp/a.md');
+    expect(relativePath(null, '/p/a.md')).toBe('/p/a.md');
+  });
+});
+
+describe('TabBar menu: copy, reveal and pin', () => {
+  const openMenu = (name: string) => fireEvent.contextMenu(screen.getByRole('tab', { name: new RegExp(name) }));
+  const showItemInFolder = vi.fn(async () => true);
+  beforeEach(() => {
+    showItemInFolder.mockClear();
+    (window as unknown as { appAPI: unknown }).appAPI = { shell: { showItemInFolder } };
+  });
+
+  it('copies the absolute and the relative path', async () => {
+    const copy = vi.spyOn(clipboard, 'copyText').mockResolvedValue(true);
+    seed(['a'], 'a');
+    useAppStore.setState({ openFiles: [{ path: '/p/notes/a.md', name: 'a.md', content: '' }], activeFilePath: '/p/notes/a.md' });
+    render(<TabBar />);
+    openMenu('a.md');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Path' }));
+    expect(copy).toHaveBeenLastCalledWith('/p/notes/a.md');
+    openMenu('a.md');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Relative Path' }));
+    expect(copy).toHaveBeenLastCalledWith('notes/a.md');
+    copy.mockRestore();
+  });
+
+  it('reveals the file in the file manager', async () => {
+    seed(['a'], 'a');
+    render(<TabBar />);
+    openMenu('a.md');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Reveal in Finder|Show in File Explorer/ }));
+    expect(showItemInFolder).toHaveBeenCalledWith('/p/a.md');
+  });
+
+  it('pins a tab, shows an unpin button instead of close, and unpins', async () => {
+    seed(['a', 'b'], 'a');
+    render(<TabBar />);
+    openMenu('b.md');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Pin Tab' }));
+    expect(paths()).toEqual(['/p/b.md', '/p/a.md']);
+    expect(screen.queryByRole('button', { name: 'Close b.md' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin b.md' }));
+    expect(useAppStore.getState().pinnedPaths).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Close b.md' })).toBeTruthy();
+  });
+
+  it('disables Close to the Left on the first tab', async () => {
+    seed(['a', 'b'], 'a');
+    render(<TabBar />);
+    openMenu('a.md');
+    expect((await screen.findByRole('menuitem', { name: 'Close to the Left' })).getAttribute('aria-disabled')).toBe('true');
   });
 });

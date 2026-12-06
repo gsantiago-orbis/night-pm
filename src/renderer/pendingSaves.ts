@@ -1,25 +1,40 @@
 // Registry of "flush my debounced save now" callbacks, keyed by file path.
-// Editors that debounce their writes register a flusher while edits are pending;
+// Editors that debounce their writes register a flusher for as long as they are mounted;
 // the store calls flushPendingSaves() for every tab it is about to close so the
 // last edits are written before the editor unmounts and drops its timer.
 type Flusher = () => void | Promise<void>;
 
-const flushers = new Map<string, Set<Flusher>>();
+interface Entry {
+  flush: Flusher;
+  /** True while this owner holds an edit that has not been written yet. */
+  isPending?: (() => boolean) | undefined;
+}
+
+const entries = new Map<string, Set<Entry>>();
 
 /** Register a flusher for `path`. Returns an unregister function. */
-export function registerPendingSave(path: string, flush: Flusher): () => void {
-  let set = flushers.get(path);
+export function registerPendingSave(path: string, flush: Flusher, isPending?: () => boolean): () => void {
+  const entry: Entry = { flush, isPending };
+  let set = entries.get(path);
   if (!set) {
     set = new Set();
-    flushers.set(path, set);
+    entries.set(path, set);
   }
-  set.add(flush);
+  set.add(entry);
   return () => {
-    const current = flushers.get(path);
+    const current = entries.get(path);
     if (!current) return;
-    current.delete(flush);
-    if (current.size === 0) flushers.delete(path);
+    current.delete(entry);
+    if (current.size === 0) entries.delete(path);
   };
+}
+
+/** True when any editor of `path` holds an edit that is not yet written (an unsaved tab). */
+export function hasPendingSave(path: string): boolean {
+  for (const entry of entries.get(path) ?? []) {
+    if (entry.isPending?.()) return true;
+  }
+  return false;
 }
 
 /**
@@ -30,7 +45,7 @@ export function registerPendingSave(path: string, flush: Flusher): () => void {
 export async function flushPendingSaves(paths: string[]): Promise<void> {
   const jobs: Promise<void>[] = [];
   for (const p of paths) {
-    for (const flush of flushers.get(p) ?? []) {
+    for (const { flush } of entries.get(p) ?? []) {
       try {
         jobs.push(Promise.resolve(flush()).catch(report));
       } catch (err) {

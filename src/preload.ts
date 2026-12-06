@@ -85,6 +85,9 @@ contextBridge.exposeInMainWorld("appAPI", {
       };
     },
   },
+  shell: {
+    showItemInFolder: (filePath: string) => ipcRenderer.invoke("shell:showItemInFolder", filePath),
+  },
   dialog: {
     openDirectory: () => ipcRenderer.invoke("dialog:openDirectory"),
     openFile: (filters?: { name: string; extensions: string[] }[]) =>

@@ -42,7 +42,7 @@ export function useDebouncedSave(path: string, write: Write, delayMs = 2000) {
   /** True while an edit is waiting to be written. Call from events and effects, not during render. */
   const isPending = useCallback(() => pending.current !== null, []);
 
-  useEffect(() => registerPendingSave(path, flush), [path, flush]);
+  useEffect(() => registerPendingSave(path, flush, isPending), [path, flush, isPending]);
   useEffect(() => () => { void flush(); }, [flush]);
 
   return { schedule, saveNow, flush, isPending };

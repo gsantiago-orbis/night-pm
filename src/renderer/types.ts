@@ -209,6 +209,10 @@ export interface AppAPI {
     setActiveProject: (projectPath: string) => Promise<boolean>;
     onActiveProjectChanged: (callback: (projectPath: string) => void) => () => void;
   };
+  shell: {
+    /** Reveal a file in Finder / Explorer. Resolves false for a non-absolute path. */
+    showItemInFolder: (filePath: string) => Promise<boolean>;
+  };
   window: {
     minimize: () => Promise<void>;
     maximize: () => Promise<void>;

@@ -1,4 +1,4 @@
-import { ipcMain, dialog, BrowserWindow } from 'electron';
+import { ipcMain, dialog, shell, BrowserWindow } from 'electron';
 import * as fs from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import * as path from 'node:path';
@@ -17,6 +17,13 @@ function notifyAllWindows(channel: string, ...args: unknown[]) {
 }
 
 export function registerIpcHandlers() {
+  // Reveal a file in the OS file manager (Finder / Explorer). Absolute paths only.
+  ipcMain.handle('shell:showItemInFolder', (_event, filePath: unknown) => {
+    if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return false;
+    shell.showItemInFolder(filePath);
+    return true;
+  });
+
   ipcMain.handle('fs:watch', (_event, filePath: string) => {
     if (watchers.has(filePath)) return;
     try {

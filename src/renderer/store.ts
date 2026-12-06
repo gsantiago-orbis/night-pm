@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { OpenFile, DirEntry } from './types';
-import { flushPendingSaves } from './pendingSaves';
+import { flushPendingSaves, hasPendingSave } from './pendingSaves';
 
 interface AppState {
   rootPath: string | null;
@@ -8,6 +8,8 @@ interface AppState {
   projectPaths: string[];
   openFiles: OpenFile[];
   activeFilePath: string | null;
+  /** Pinned tabs sit first, keep their place, and survive every bulk close. */
+  pinnedPaths: string[];
   fileTree: DirEntry[];
   sidebarWidth: number;
 
@@ -19,10 +21,42 @@ interface AppState {
   closeFile: (path: string) => void;
   closeAllFiles: () => void;
   closeOtherFiles: (keepPath: string) => void;
+  closeFilesToLeft: (path: string) => void;
   closeFilesToRight: (path: string) => void;
+  closeSavedFiles: () => void;
+  togglePin: (path: string) => void;
   setActiveFile: (path: string | null) => void;
   updateFileContent: (path: string, content: string) => void;
   setSidebarWidth: (width: number) => void;
+}
+
+type SetState = (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => void;
+
+/**
+ * Close every unpinned tab for which `shouldClose` is true, after flushing their pending saves.
+ * `anchor` must be an open tab (else nothing happens). `keep` is activated when the active tab closes;
+ * otherwise the anchor, else the first tab left, else nothing.
+ */
+function closeWhere(
+  get: () => AppState,
+  set: SetState,
+  shouldClose: (file: OpenFile, index: number, all: OpenFile[]) => boolean,
+  opts: { anchor?: string; keep?: string } = {},
+) {
+  const { openFiles, pinnedPaths, activeFilePath } = get();
+  if (opts.anchor !== undefined && !openFiles.some((f) => f.path === opts.anchor)) return;
+  const pinned = new Set(pinnedPaths);
+  const closing = openFiles.filter((f, i, all) => !pinned.has(f.path) && shouldClose(f, i, all));
+  if (closing.length === 0) {
+    if (openFiles.length === 0 && activeFilePath !== null) set({ activeFilePath: null });
+    return;
+  }
+  void flushPendingSaves(closing.map((f) => f.path));
+  const gone = new Set(closing.map((f) => f.path));
+  const kept = openFiles.filter((f) => !gone.has(f.path));
+  const activeClosed = activeFilePath === null || gone.has(activeFilePath);
+  const nextActive = activeClosed ? (opts.keep ?? opts.anchor ?? kept[0]?.path ?? null) : activeFilePath;
+  set({ openFiles: kept, activeFilePath: kept.length === 0 ? null : nextActive });
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -31,6 +65,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   projectPaths: [],
   openFiles: [],
   activeFilePath: null,
+  pinnedPaths: [],
   fileTree: [],
   sidebarWidth: 260,
 
@@ -61,41 +96,44 @@ export const useAppStore = create<AppState>((set, get) => ({
         const idx = state.openFiles.findIndex((f) => f.path === filePath);
         newActive = newFiles[Math.min(idx, newFiles.length - 1)]?.path ?? null;
       }
-      return { openFiles: newFiles, activeFilePath: newActive };
+      return {
+        openFiles: newFiles,
+        activeFilePath: newActive,
+        pinnedPaths: state.pinnedPaths.filter((p) => p !== filePath),
+      };
     });
   },
 
-  closeAllFiles: () => {
-    const { openFiles } = get();
-    if (openFiles.length === 0 && get().activeFilePath === null) return;
-    void flushPendingSaves(openFiles.map((f) => f.path));
-    set({ openFiles: [], activeFilePath: null });
-  },
+  // Bulk closes below never close pinned tabs. A stale or unknown anchor path is a no-op,
+  // so a stale menu can never wipe every tab.
+  closeAllFiles: () => closeWhere(get, set, () => true),
 
-  // Keeps only keepPath (and activates it). Unknown keepPath is a no-op so a stale
-  // menu can never wipe every tab.
-  closeOtherFiles: (keepPath) => {
-    const { openFiles } = get();
-    if (!openFiles.some((f) => f.path === keepPath)) return;
-    const closing = openFiles.filter((f) => f.path !== keepPath);
-    void flushPendingSaves(closing.map((f) => f.path));
-    set((state) => ({
-      openFiles: state.openFiles.filter((f) => f.path === keepPath),
-      activeFilePath: keepPath,
-    }));
-  },
+  // Keeps only keepPath (and activates it).
+  closeOtherFiles: (keepPath) => closeWhere(get, set, (f) => f.path !== keepPath, { anchor: keepPath, keep: keepPath }),
 
-  // Closes every tab after `path`. If the active tab was closed, `path` becomes active.
-  closeFilesToRight: (filePath) => {
-    const { openFiles, activeFilePath } = get();
-    const idx = openFiles.findIndex((f) => f.path === filePath);
-    if (idx === -1 || idx === openFiles.length - 1) return;
-    const closing = openFiles.slice(idx + 1);
-    void flushPendingSaves(closing.map((f) => f.path));
-    const kept = openFiles.slice(0, idx + 1);
-    const activeClosed = closing.some((f) => f.path === activeFilePath);
-    set({ openFiles: kept, activeFilePath: activeClosed ? filePath : activeFilePath });
-  },
+  closeFilesToLeft: (filePath) =>
+    closeWhere(get, set, (_f, i, all) => i < all.findIndex((x) => x.path === filePath), { anchor: filePath }),
+
+  closeFilesToRight: (filePath) =>
+    closeWhere(get, set, (_f, i, all) => i > all.findIndex((x) => x.path === filePath), { anchor: filePath }),
+
+  // "Saved" = no edit waiting to be written. Autosave makes this the tabs that are not mid-edit.
+  closeSavedFiles: () => closeWhere(get, set, (f) => !hasPendingSave(f.path)),
+
+  togglePin: (filePath) =>
+    set((state) => {
+      const file = state.openFiles.find((f) => f.path === filePath);
+      if (!file) return {};
+      const pinned = new Set(state.pinnedPaths);
+      if (pinned.has(filePath)) pinned.delete(filePath);
+      else pinned.add(filePath);
+      const rest = state.openFiles.filter((f) => f.path !== filePath);
+      const pinnedFirst = rest.filter((f) => pinned.has(f.path));
+      const others = rest.filter((f) => !pinned.has(f.path));
+      // Pinned tabs come first. A newly pinned tab joins the end of that group; an unpinned one leads the rest.
+      const openFiles = [...pinnedFirst, file, ...others];
+      return { openFiles, pinnedPaths: openFiles.filter((f) => pinned.has(f.path)).map((f) => f.path) };
+    }),
 
   setActiveFile: (path) => set({ activeFilePath: path }),
 
