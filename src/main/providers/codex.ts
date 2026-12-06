@@ -1,5 +1,5 @@
 import { Codex } from '@openai/codex-sdk';
-import { getShellPath } from '../detect-providers';
+import { findExecutable } from '../shell-path';
 import type {
   AIProvider,
   StartSessionOpts,
@@ -28,13 +28,14 @@ const sessions = new Map<string, CodexSession>();
 let turnCounter = 0;
 
 function buildCodexInstance(cfg: CodexConfig): Codex {
-  const raw: Record<string, string | undefined> = { ...process.env, PATH: getShellPath() };
+  const raw: Record<string, string | undefined> = { ...process.env };
   if (cfg.apiKey) {
     raw.OPENAI_API_KEY = cfg.apiKey;
     raw.CODEX_API_KEY = cfg.apiKey;
   }
   const env = Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => e[1] !== undefined));
-  return new Codex({ env });
+  // Prefer the user's installed CLI: the SDK's bundled-binary lookup needs node_modules, absent in packaged apps.
+  return new Codex({ env, codexPathOverride: findExecutable('codex', env.PATH) });
 }
 
 function nextSessionId(): string {
