@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import type { AppSettings, ProviderId, ProviderAvailability, McpServerStatus } from '../../types';
 import { useAppStore } from '../../store';
 import { BRAND } from '../../../brand';
+import { mcpClientConfigs } from '../../../mcp-client-configs';
 
 const DEFAULT_SETTINGS: AppSettings = {
   provider: 'claude',
@@ -503,23 +504,7 @@ function McpServerSection({ status, restarting, copied, onRestart, onRefresh, on
   const port = status?.port ?? BRAND.mcpDefaultPort;
   const sseUrl = status?.url ?? `http://127.0.0.1:${port}/sse`;
 
-  const claudeConfig = JSON.stringify({
-    mcpServers: {
-      [BRAND.slug]: { url: sseUrl },
-    },
-  }, null, 2);
-
-  const cursorConfig = JSON.stringify({
-    mcpServers: {
-      [BRAND.slug]: { url: sseUrl },
-    },
-  }, null, 2);
-
-  const windsurf = JSON.stringify({
-    mcpServers: {
-      [BRAND.slug]: { serverUrl: sseUrl },
-    },
-  }, null, 2);
+  const configs = mcpClientConfigs(sseUrl);
 
   return (
     <section>
@@ -571,29 +556,16 @@ function McpServerSection({ status, restarting, copied, onRestart, onRefresh, on
                 Copy the config below to connect {BRAND.displayName} from other apps.
               </p>
 
-              <CopyBlock
-                label="Claude Desktop — claude_desktop_config.json"
-                value={claudeConfig}
-                copyKey="claude"
-                copied={copied}
-                onCopy={onCopy}
-              />
-
-              <CopyBlock
-                label="Cursor — .cursor/mcp.json"
-                value={cursorConfig}
-                copyKey="cursor"
-                copied={copied}
-                onCopy={onCopy}
-              />
-
-              <CopyBlock
-                label="Windsurf"
-                value={windsurf}
-                copyKey="windsurf"
-                copied={copied}
-                onCopy={onCopy}
-              />
+              {configs.map((c) => (
+                <CopyBlock
+                  key={c.id}
+                  label={`${c.label} — ${c.target}`}
+                  value={c.text}
+                  copyKey={c.id}
+                  copied={copied}
+                  onCopy={onCopy}
+                />
+              ))}
 
               <CopyBlock
                 label="Generic SSE URL"

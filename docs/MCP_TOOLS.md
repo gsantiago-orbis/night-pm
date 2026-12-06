@@ -162,14 +162,47 @@ FalconPM automatically starts an MCP server on `http://127.0.0.1:7877/sse` when 
 
 FalconPM's MCP tools are automatically available when using Claude as the provider (via in-process SDK server). No configuration needed.
 
+The snippets below are for connecting **other** apps to FalconPM's built-in server. **Settings > MCP Server** shows the same snippets with your actual URL.
+
+> The built-in server speaks the legacy MCP SSE transport only. Apps that only support Streamable HTTP, or that only launch local (stdio) servers, connect through the [`mcp-remote`](https://github.com/geelen/mcp-remote) bridge (needs Node.js; `npx` downloads it on first use).
+
 ### Claude Desktop
 
-Add to `claude_desktop_config.json`:
+`claude_desktop_config.json` can only launch local (stdio) servers. It has no `type` or `url` fields for remote servers, so a `"type": "sse"` entry is not recognised there; use the `mcp-remote` bridge instead. Remote servers added through **Settings > Connectors** are reached from Anthropic's cloud and cannot connect to a `127.0.0.1` address.
+
+Add to `claude_desktop_config.json` and restart Claude Desktop:
 
 ```json
 {
   "mcpServers": {
     "falcon-pm": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "http://127.0.0.1:7877/sse",
+        "--allow-http",
+        "--transport",
+        "sse-only"
+      ]
+    }
+  }
+}
+```
+
+### Claude Code (CLI)
+
+```bash
+claude mcp add --transport sse falcon-pm http://127.0.0.1:7877/sse
+```
+
+Or in a project's `.mcp.json` (the `type` field is required for remote servers):
+
+```json
+{
+  "mcpServers": {
+    "falcon-pm": {
+      "type": "sse",
       "url": "http://127.0.0.1:7877/sse"
     }
   }
@@ -192,6 +225,8 @@ Add to `.cursor/mcp.json`:
 
 ### Windsurf
 
+Add to `~/.codeium/windsurf/mcp_config.json`:
+
 ```json
 {
   "mcpServers": {
@@ -204,13 +239,48 @@ Add to `.cursor/mcp.json`:
 
 ### Gemini CLI
 
-Add to `~/.gemini/settings.json`:
+Add to `~/.gemini/settings.json` (`url` selects the SSE transport; `httpUrl` would select Streamable HTTP):
 
 ```json
 {
   "mcpServers": {
     "falcon-pm": {
       "url": "http://127.0.0.1:7877/sse"
+    }
+  }
+}
+```
+
+### Codex
+
+Codex documents only stdio and Streamable HTTP servers, so use the bridge. Add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.falcon-pm]
+command = "npx"
+args = ["-y","mcp-remote","http://127.0.0.1:7877/sse","--allow-http","--transport","sse-only"]
+```
+
+### OpenCode
+
+OpenCode documents only Streamable HTTP for remote servers, so use the bridge as a local server. Add to `opencode.jsonc`:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "falcon-pm": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "mcp-remote",
+          "http://127.0.0.1:7877/sse",
+          "--allow-http",
+          "--transport",
+          "sse-only"
+        ]
+      }
     }
   }
 }

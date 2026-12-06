@@ -99,7 +99,7 @@ The key is passed as `GEMINI_API_KEY` environment variable when spawning the CLI
 
 ### MCP Integration
 
-Gemini CLI supports MCP via SSE. FalconPM runs an MCP server on `http://127.0.0.1:7877/sse` automatically. Add it to `~/.gemini/settings.json` — see [MCP Tools > Gemini CLI](MCP_TOOLS.md#gemini-cli) for the config.
+Gemini CLI supports MCP over SSE (`url` key). FalconPM runs an MCP server on `http://127.0.0.1:7877/sse` automatically. Add it to `~/.gemini/settings.json` — see [MCP Tools > Gemini CLI](MCP_TOOLS.md#gemini-cli) for the config.
 
 ## Codex (OpenAI)
 
@@ -133,7 +133,7 @@ Verify: `codex --version`
 
 ### MCP Integration
 
-Codex supports MCP via SSE. FalconPM runs an MCP server on `http://127.0.0.1:7877/sse` automatically. See [MCP Tools](MCP_TOOLS.md#using-with-external-apps) for config examples.
+Codex supports stdio and Streamable HTTP MCP servers, not SSE. FalconPM runs an SSE MCP server on `http://127.0.0.1:7877/sse` automatically, so Codex connects through the `mcp-remote` bridge. See [MCP Tools > Codex](MCP_TOOLS.md#codex) for the config.
 
 ## OpenCode
 
@@ -160,7 +160,7 @@ Verify: `opencode --version`
 
 ### MCP Integration
 
-OpenCode supports MCP via SSE. FalconPM runs an MCP server on `http://127.0.0.1:7877/sse` automatically. See [MCP Tools](MCP_TOOLS.md#using-with-external-apps) for config examples.
+OpenCode documents Streamable HTTP for remote MCP servers, not SSE. FalconPM runs an SSE MCP server on `http://127.0.0.1:7877/sse` automatically, so OpenCode connects through the `mcp-remote` bridge. See [MCP Tools > OpenCode](MCP_TOOLS.md#opencode) for the config.
 
 ## Provider Detection
 

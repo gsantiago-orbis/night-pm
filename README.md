@@ -76,7 +76,7 @@ my-project/
   docs/                # Documents (Markdown files)
 ```
 
-4. Double-click a project folder or right-click it and select **Set as Active Project**.
+4. Double-click a project folder (one containing `project.fpm`) or right-click it and select **Set as Active Project**. Plain folders such as `docs/` or `src/` just expand and collapse; the menu item is disabled for them.
 5. Press **Shift+Cmd+Y** anywhere to open the Quick Thought overlay.
 
 ## How It Works
@@ -195,23 +195,33 @@ FalconPM exposes 28+ MCP tools for AI engines to manage project data:
 
 ### MCP Server (HTTP/SSE)
 
-FalconPM automatically starts an MCP server on `http://127.0.0.1:7777/sse` when the app launches. Any MCP-compatible app can connect to it over SSE — no separate install or build step.
+FalconPM automatically starts an MCP server on `http://127.0.0.1:7877/sse` when the app launches. Any MCP-compatible app can connect to it over SSE — no separate install or build step.
 
 Go to **Settings > MCP Server** to see the status, port, and copy-pastable configs for Claude Desktop, Cursor, Windsurf, and others.
 
-Example config for Claude Desktop (`claude_desktop_config.json`):
+Example config for Claude Desktop (`claude_desktop_config.json`). Claude Desktop only launches local (stdio) servers, so it reaches the SSE endpoint through the `mcp-remote` bridge:
 
 ```json
 {
   "mcpServers": {
     "falcon-pm": {
-      "url": "http://127.0.0.1:7777/sse"
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "http://127.0.0.1:7877/sse",
+        "--allow-http",
+        "--transport",
+        "sse-only"
+      ]
     }
   }
 }
 ```
 
-If port 7777 is in use, the server picks the next available port. Check Settings for the actual URL.
+Claude Code: `claude mcp add --transport sse falcon-pm http://127.0.0.1:7877/sse`. Configs for Cursor, Windsurf, Gemini CLI, Codex and OpenCode are in [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md#using-with-external-apps).
+
+If port 7877 is in use, the server picks the next available port. Check Settings for the actual URL.
 
 ## Project Identity (`project.fpm`)
 
