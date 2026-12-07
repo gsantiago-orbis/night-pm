@@ -211,6 +211,18 @@ describe('editing a task and its links', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(api.save).toHaveBeenCalledWith({ scope: 'team', id: undefined, expectedHash: undefined, fields: expect.objectContaining({ title: 'Brand new', assignee: 'Dee', status: 'todo' }) }));
   });
+  it('by member, each card shows its status (label and colour edge); by status, the column says it', async () => {
+    setup({ tasks: [task({ title: 'Working', status: 'doing', assignee: 'Ana' }), task({ title: 'Stuck', status: 'blocked', assignee: 'Ana' })] });
+    const working = (await screen.findByText('Working')).closest('[data-status]') as HTMLElement;
+    expect(working.getAttribute('data-status')).toBe('doing');
+    expect(within(working).getByText('In progress')).toBeTruthy();
+    expect(working.className).toMatch(/border-l-4/);
+    const stuck = screen.getByText('Stuck').closest('[data-status]') as HTMLElement;
+    expect(within(stuck).getByText('Blocked')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'By status' }));
+    const again = (await screen.findAllByText('Working'))[0].closest('[data-status]') as HTMLElement;
+    expect(again.className).not.toMatch(/border-l-4/);
+  });
   it('a card has a delete button on the board that asks first, then deletes with confirmation', async () => {
     setup();
     await screen.findByText('Orphan');

@@ -11,6 +11,20 @@ const STATUS_TONE: Record<Task['status'], string> = {
   done: 'bg-tone-green/15 text-tone-green',
 };
 
+/** Left edge colour and dot, so a card's status reads at a glance in the by-member view. */
+const STATUS_EDGE: Record<Task['status'], string> = {
+  todo: 'border-l-muted-foreground/40',
+  doing: 'border-l-primary',
+  blocked: 'border-l-tone-red',
+  done: 'border-l-tone-green',
+};
+const STATUS_DOT: Record<Task['status'], string> = {
+  todo: 'bg-muted-foreground/50',
+  doing: 'bg-primary',
+  blocked: 'bg-tone-red',
+  done: 'bg-tone-green',
+};
+
 interface TaskCardProps {
   task: Task;
   today: string;
@@ -51,8 +65,11 @@ export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, 
       onDragOver={(e) => { if (onDropOn) e.preventDefault(); }}
       onDrop={(e) => { if (onDropOn) { e.preventDefault(); e.stopPropagation(); onDropOn(task); } }}
       onClick={() => onOpen(task)}
+      data-status={task.status}
       className={cn(
-        'w-full cursor-grab rounded-lg border border-border bg-card p-2.5 text-left shadow-sm transition-colors active:cursor-grabbing',
+        'w-full cursor-grab rounded-lg border border-border bg-card p-2.5',
+        show === 'status' && ['border-l-4', STATUS_EDGE[task.status]],
+        'text-left shadow-sm transition-colors active:cursor-grabbing',
         'hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-ring',
         task.status === 'done' && 'opacity-60',
       )}
@@ -115,7 +132,10 @@ export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, 
             <span className="text-[11px] italic text-muted-foreground/70">Unassigned</span>
           )
         ) : (
-          <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', STATUS_TONE[task.status])}>{STATUS_LABELS[task.status]}</span>
+          <span className={cn('inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] font-semibold', STATUS_TONE[task.status])}>
+            <span className={cn('h-1.5 w-1.5 rounded-full', STATUS_DOT[task.status])} aria-hidden="true" />
+            {STATUS_LABELS[task.status]}
+          </span>
         )}
       </div>
     </button>
