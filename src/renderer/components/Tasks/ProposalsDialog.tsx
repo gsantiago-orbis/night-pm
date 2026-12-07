@@ -5,7 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { ApplyResult, Proposal } from '../../../shared/tasks';
+import { wordDiff } from '../../../shared/word-diff';
 import { trashLabel } from '../../lib/platform';
+import { DiffText } from './DiffText';
 
 const KIND: Record<Proposal['kind'], { label: string; tone: string }> = {
   create: { label: 'New task', tone: 'bg-tone-green/15 text-tone-green' },
@@ -31,19 +33,23 @@ export function describeResult(result: ApplyResult): string {
 function Changes({ proposal }: { proposal: Proposal }) {
   return (
     <dl className="space-y-1.5 text-xs">
-      {proposal.changes.map((change) => (
+      {proposal.changes.map((change) => {
+        // When a value is edited (not added or removed), mark just the words that changed.
+        const inline = proposal.kind === 'update' && change.from && change.to ? wordDiff(change.from, change.to) : null;
+        return (
         <div key={change.field} className="grid grid-cols-[5.5rem_1fr] gap-2">
           <dt className="pt-0.5 text-muted-foreground">{change.field}</dt>
           <dd className="min-w-0 space-y-0.5">
             {proposal.kind !== 'create' && change.from && (
-              <div className={cn('whitespace-pre-wrap break-words rounded bg-tone-red/10 px-1.5 py-0.5 text-tone-red', proposal.kind === 'update' && 'line-through decoration-tone-red/50')}>{change.from}</div>
+              <div className={cn('whitespace-pre-wrap break-words rounded bg-tone-red/10 px-1.5 py-0.5 text-tone-red', proposal.kind === 'update' && !inline && 'line-through decoration-tone-red/50')}>{inline ? <DiffText segments={inline.old} side="old" /> : change.from}</div>
             )}
             {proposal.kind !== 'delete' && (
-              <div className="whitespace-pre-wrap break-words rounded bg-tone-green/10 px-1.5 py-0.5 text-foreground">{change.to || <span className="italic text-muted-foreground">(cleared)</span>}</div>
+              <div className="whitespace-pre-wrap break-words rounded bg-tone-green/10 px-1.5 py-0.5 text-foreground">{inline ? <DiffText segments={inline.new} side="new" /> : change.to || <span className="italic text-muted-foreground">(cleared)</span>}</div>
             )}
           </dd>
         </div>
-      ))}
+        );
+      })}
     </dl>
   );
 }

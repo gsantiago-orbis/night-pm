@@ -3,7 +3,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { diffVersions, suggestPicks, type ConflictKey, type Pick, type TaskConflict } from '../../../shared/conflict';
+import { wordDiff } from '../../../shared/word-diff';
 import { trashLabel } from '../../lib/platform';
+import { DiffText } from './DiffText';
 
 interface ConflictDialogProps {
   conflicts: TaskConflict[];
@@ -41,6 +43,13 @@ function ConflictForm({ conflict }: { conflict: TaskConflict }) {
   const [picks, setPicks] = useState<Record<ConflictKey, Pick>>(() => suggestPicks(a, b));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  /** Single-value and text fields mark the words that differ between the copies; lists show whole entries. */
+  function inlineFor(d: (typeof diffs)[number], side: 'a' | 'b') {
+    if (d.kind === 'list' || !d.a || !d.b) return shown(side === 'a' ? d.a : d.b);
+    const w = wordDiff(d.a, d.b);
+    return <DiffText segments={side === 'a' ? w.old : w.new} side={side === 'a' ? 'old' : 'new'} />;
+  }
 
   async function resolve() {
     setBusy(true);
@@ -82,7 +91,7 @@ function ConflictForm({ conflict }: { conflict: TaskConflict }) {
                       <input type="radio" name={`pick-${d.key}`} checked={picks[d.key] === p} onChange={() => setPicks((cur) => ({ ...cur, [d.key]: p }))} aria-label={`${d.label}: ${p === 'both' ? 'keep both' : `version ${p.toUpperCase()}`}`} />
                       {p === 'both' ? 'Keep both' : `Version ${p.toUpperCase()}`}
                     </span>
-                    {p !== 'both' && <span className="block max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-muted-foreground">{shown(p === 'a' ? d.a : d.b)}</span>}
+                    {p !== 'both' && <span className="block max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-muted-foreground">{inlineFor(d, p)}</span>}
                   </label>
                 ))}
               </div>

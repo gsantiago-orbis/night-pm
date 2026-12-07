@@ -437,3 +437,23 @@ describe('sync conflicts', () => {
     expect(screen.queryByRole('button', { name: 'Resolve…' })).toBeNull();
   });
 });
+
+describe('word-level changes', () => {
+  it('a proposed edit marks only the words that changed, on both sides', async () => {
+    setup({ proposals: [proposal({ changes: [{ field: 'Notes', from: 'Ship the Q3 spec', to: 'Ship the Q4 spec' }] })] });
+    fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
+    const dialog = await screen.findByRole('dialog');
+    const marked = [...dialog.querySelectorAll('span[class*="/25"]')].map((s) => s.textContent);
+    expect(marked).toEqual(['Q3', 'Q4']);
+    expect(dialog.textContent).toContain('Ship the Q3 spec');
+    expect(dialog.textContent).toContain('Ship the Q4 spec');
+  });
+  it('the conflict dialog marks differing words inside each copy', async () => {
+    const A = task({ title: 'Spec', id: 'T1', file: 'a.md', hash: 'ha', body: 'Ship on Friday', updated: '2026-02-01T00:00:00.000Z' });
+    const B = task({ title: 'Spec', id: 'T1', file: 'b.md', hash: 'hb', body: 'Ship on Monday', updated: '2026-02-05T00:00:00.000Z' });
+    setup({ conflicts: [{ scope: 'project', id: 'T1', a: A, b: B }] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Resolve…' }));
+    const diffs = await screen.findByRole('group', { name: 'Differences' });
+    expect([...diffs.querySelectorAll('span[class*="/25"]')].map((s) => s.textContent)).toEqual(['Friday', 'Monday']);
+  });
+});
