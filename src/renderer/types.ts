@@ -223,6 +223,8 @@ export interface TasksAPI {
   delete: (req: TaskDeleteRequest, confirmDelete: boolean) => Promise<{ ok: boolean; error?: string }>;
   /** Copy to-dos from todos.json into task files (same ids; nothing is overwritten or removed). */
   importTodos: () => Promise<{ ok: true; imported: number; skipped: number } | { ok: false; error: string }>;
+  /** Save a status report as reports/status-YYYY-MM-DD.md in the project (never replaces an earlier one). */
+  saveReport: (content: string, date: string) => Promise<{ ok: true; path: string } | { ok: false; error: string }>;
   /** Fires when task files or pending proposals change. Returns an unsubscribe function. */
   onChanged: (callback: () => void) => () => void;
   /** Fires when the user clicks a reminder notification. */

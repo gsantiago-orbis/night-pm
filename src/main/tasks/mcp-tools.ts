@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { STATUS_LABELS, TASK_PRIORITIES, TASK_REPEATS, TASK_STATUSES, UNASSIGNED, groupByAssignee, memberKey, type Proposal, type Task } from '../../shared/tasks';
+import { buildStatusReport, renderReportMarkdown } from '../../shared/report';
 import type { McpContext, McpTool, ToolResult } from '../tool-handlers';
 import { taskService } from './index';
 
@@ -97,6 +98,17 @@ export const taskTools: Record<string, McpTool> = {
         blocked: c.tasks.filter((t) => t.status === 'blocked').length,
         doing: c.tasks.filter((t) => t.status === 'doing').length,
       })));
+    },
+  },
+
+  task_report: {
+    description: 'Weekly status or stand-up report built from the board: done in the period (by completion date), in progress, blocked, overdue and due soon, grouped by member. Returns markdown. Read-only.',
+    skipProjectCheck: true,
+    schema: { days: z.number().int().min(1).max(90).optional().describe('Look-back and look-ahead window in days. Default 7.') },
+    handler: async (ctx, raw) => {
+      const days = typeof (raw as Args | undefined)?.days === 'number' ? ((raw as Args).days as number) : 7;
+      const { tasks } = await taskService.list(ctx.taskDirs);
+      return ok(renderReportMarkdown(buildStatusReport(tasks, new Date(), { days })));
     },
   },
 

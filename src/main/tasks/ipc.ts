@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { z } from 'zod';
 import type { ApplyResult, Proposal, Task, TaskProblem } from '../../shared/tasks';
 import { taskService } from './index';
-import type { TaskDirs } from './task-store';
+import { writeReportFile, type TaskDirs } from './task-store';
 
 /**
  * IPC for the Tasks board. This is the only path that can apply a proposal or
@@ -106,6 +106,17 @@ export function registerTaskIpc(getDirs: () => TaskDirs) {
     const result = await taskService.userSave(getDirs(), parsed.data);
     broadcast();
     return result;
+  });
+
+  ipcMain.handle('tasks:saveReport', async (_event, content: unknown, date: unknown) => {
+    const dirs = getDirs();
+    if (!dirs.project) return { ok: false, error: 'Open a project to save a report in it.' };
+    if (typeof content !== 'string' || content.length > 500_000 || typeof date !== 'string') return { ok: false, error: 'Invalid report.' };
+    try {
+      return { ok: true, path: await writeReportFile(path.join(path.dirname(dirs.project), 'reports'), date, content) };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not save the report.' };
+    }
   });
 
   ipcMain.handle('tasks:importTodos', async () => {

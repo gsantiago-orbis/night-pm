@@ -120,3 +120,22 @@ export async function replaceFile(filePath: string, content: string): Promise<vo
     throw err;
   }
 }
+
+/**
+ * Save a report as `status-YYYY-MM-DD.md` in `dir` without ever replacing an earlier one:
+ * a second report the same day becomes `-2`, then `-3`, and so on.
+ */
+export async function writeReportFile(dir: string, date: string, content: string): Promise<string> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Invalid report date.');
+  await fs.mkdir(dir, { recursive: true });
+  for (let n = 1; n < 100; n++) {
+    const file = path.join(dir, `status-${date}${n === 1 ? '' : `-${n}`}.md`);
+    try {
+      await fs.writeFile(file, content, { encoding: 'utf-8', flag: 'wx' });
+      return file;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    }
+  }
+  throw new Error('Too many reports for this day.');
+}

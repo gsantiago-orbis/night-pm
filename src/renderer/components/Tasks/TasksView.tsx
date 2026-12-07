@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { DownloadSimple, Kanban, MagnifyingGlass, Plus, Tray, WarningCircle, X } from '@phosphor-icons/react';
+import { DownloadSimple, FileText, Kanban, MagnifyingGlass, Plus, Tray, WarningCircle, X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { UNASSIGNED, filterTasks, groupByAssignee, memberKey, parseIdentities, type Task, type TaskScope } from '../../../shared/tasks';
+import { ReportDialog } from './ReportDialog';
 import { ProposalsDialog } from './ProposalsDialog';
 import { TaskBoard, type GroupBy, type Move } from './TaskBoard';
 import { TaskEditor, type NewTaskDefaults } from './TaskEditor';
@@ -31,6 +32,7 @@ export function TasksView({ onClose }: TasksViewProps) {
   const [myName, setMyName] = useState('');
   const [editing, setEditing] = useState<Editing>(null);
   const [showProposals, setShowProposals] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -102,6 +104,9 @@ export function TasksView({ onClose }: TasksViewProps) {
             <Tray size={14} />
             Proposals
             {proposals.length > 0 && <span className="rounded-full bg-primary-foreground/25 px-1.5 text-[10px]" aria-label={`${proposals.length} waiting`}>{proposals.length}</span>}
+          </Button>
+          <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => setShowReport(true)}>
+            <FileText size={14} /> Report
           </Button>
           {scopes.project && (
             <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" title="Copy this project's to-dos into tasks so agents can propose changes to them" onClick={() => void importTodos()}>
@@ -224,6 +229,7 @@ export function TasksView({ onClose }: TasksViewProps) {
           onClose={() => setEditing(null)}
         />
       )}
+      {showReport && <ReportDialog tasks={tasks} canSave={scopes.project} onClose={() => setShowReport(false)} />}
       {showProposals && <ProposalsDialog proposals={proposals} onClose={() => setShowProposals(false)} />}
     </div>
   );

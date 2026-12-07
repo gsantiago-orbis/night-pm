@@ -31,7 +31,7 @@ export const NON_ACTION_TOOLS: ReadonlySet<string> = new Set([
   'calendar_list_events', 'todo_list_tasks', 'contact_list', 'contact_search',
   'thought_list', 'thought_add', 'project_info', 'idea_list', 'secret_list',
   'standup_list', 'project_list', 'project_set_active',
-  'task_list', 'task_get', 'task_members', 'task_list_proposals',
+  'task_list', 'task_get', 'task_members', 'task_list_proposals', 'task_report',
 ]);
 
 const SEPARATOR = '[_.:/-]+';

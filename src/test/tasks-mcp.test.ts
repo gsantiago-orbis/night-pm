@@ -32,7 +32,7 @@ const writeTask = (dir: string, name: string, front: string, body = '') => fs.wr
 describe('the tool list is the guardrail', () => {
   it('offers read tools and propose tools, and nothing that could write a task', () => {
     const names = Object.keys(tools).filter((n) => n.startsWith('task_'));
-    expect(names.sort()).toEqual(['task_get', 'task_list', 'task_list_proposals', 'task_members', 'task_propose_create', 'task_propose_delete', 'task_propose_update']);
+    expect(names.sort()).toEqual(['task_get', 'task_list', 'task_list_proposals', 'task_members', 'task_propose_create', 'task_propose_delete', 'task_propose_update', 'task_report']);
     for (const name of Object.keys(tools)) expect(name).not.toMatch(/apply|approve|confirm|commit|task_(create|update|delete|add|write|set)/);
   });
   it('every propose tool says plainly that nothing changes until the user applies it', () => {
@@ -201,4 +201,18 @@ describe('importing to-dos into tasks', () => {
     expect((await taskService.importTodos(dirs(), { not: 'a list' })).ok).toBe(false);
   });
   const taskFiles = () => fs.readdir(path.join(project, 'tasks'));
+});
+
+describe('task_report', () => {
+  it('returns a markdown report from the board and changes nothing', async () => {
+    await writeTask(path.join(project, 'tasks'), 'a.md', 'id: A\ntitle: Late thing\nstatus: doing\nassignee: Ana\ndue: 2000-01-01');
+    const before = await tree();
+    const r = await call('task_report', { days: 14 });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain('## Overdue (1 task)');
+    expect(r.text).toContain('Late thing');
+    expect(r.text).toContain('(14 days)');
+    expect(await tree()).toEqual(before);
+    expect(taskService.listProposals()).toEqual([]);
+  });
 });

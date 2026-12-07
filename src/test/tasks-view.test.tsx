@@ -32,6 +32,7 @@ const api = {
   save: vi.fn(),
   delete: vi.fn(),
   importTodos: vi.fn(),
+  saveReport: vi.fn(),
   onChanged: vi.fn(() => () => undefined),
 };
 
@@ -362,5 +363,32 @@ describe('reordering by drag', () => {
     fireEvent.drop(column('Bo'), { dataTransfer });
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
     expect(api.save.mock.calls[0][0].fields).toEqual({ assignee: 'Bo' });
+  });
+});
+
+describe('status report', () => {
+  it('shows the report, changes the period, and saves it into the project', async () => {
+    api.saveReport.mockResolvedValue({ ok: true, path: '/p/reports/status-2026-03-04.md' });
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Report/ }));
+    const report = await screen.findByLabelText('Report');
+    expect(report.textContent).toMatch(/# Status report/);
+    expect(report.textContent).toMatch(/\(7 days\)/);
+    fireEvent.change(screen.getByLabelText('Period'), { target: { value: '14' } });
+    expect(screen.getByLabelText('Report').textContent).toMatch(/\(14 days\)/);
+    fireEvent.click(screen.getByRole('button', { name: /Save to project/ }));
+    expect((await screen.findByRole('status')).textContent).toMatch(/Saved to \/p\/reports\/status-/);
+    expect(api.saveReport.mock.calls[0][0]).toMatch(/\(14 days\)/);
+  });
+  it('cannot save without a project, and reports a save failure', async () => {
+    setup({ dirs: { project: null, team: '/team' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Report/ }));
+    expect((screen.getByRole('button', { name: /Save to project/ }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    api.saveReport.mockResolvedValue({ ok: false, error: 'Disk full' });
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Report/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Save to project/ }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Disk full/);
   });
 });
