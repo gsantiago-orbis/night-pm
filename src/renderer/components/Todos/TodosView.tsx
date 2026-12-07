@@ -58,7 +58,7 @@ export function TodosView({ file }: TodosViewProps) {
         <div className="flex items-center gap-2">
           <ChildrenToggleButton showChildren={showChildren} onToggle={toggleChildren} hasProject={hasProject} />
           <Button variant="outline" size="sm" className="gap-1.5 text-primary border-primary/30" onClick={() => { setEditingTodo(null); setShowForm(true); }}>
-            <Plus size={14} /> Add Task
+            <Plus size={14} /> Add todo
           </Button>
         </div>
       </div>

@@ -30,7 +30,7 @@ export function TodoForm({ todo, onSave, onCancel }: TodoFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="p-4 space-y-4">
-      <h3 className="text-sm font-semibold text-foreground">{todo ? 'Edit Task' : 'New Task'}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{todo ? 'Edit todo' : 'New todo'}</h3>
       <div className="space-y-1.5">
         <Label htmlFor="todo-title">Title</Label>
         <Input id="todo-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />

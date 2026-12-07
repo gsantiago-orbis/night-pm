@@ -114,7 +114,7 @@ export function TasksView({ onClose }: TasksViewProps) {
   const noFolders = loaded && !scopes.project && !scopes.team;
 
   return (
-    <div className="flex h-full flex-col bg-background">
+    <div className="relative flex h-full flex-col bg-background">
       <header className="flex items-center gap-3 border-b border-border px-4 py-3">
         <Kanban size={18} className="text-primary" weight="duotone" />
         <h2 className="text-sm font-semibold text-foreground">Tasks</h2>

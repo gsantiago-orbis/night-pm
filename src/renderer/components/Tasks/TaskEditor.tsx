@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ArrowLeft } from '@phosphor-icons/react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -104,145 +104,161 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
-        <DialogHeader>
-          <DialogTitle className="pr-6">{task ? 'Edit task' : 'New task'}</DialogTitle>
-          <DialogDescription className="break-all pr-6">{task ? `${task.scope === 'team' ? 'Team' : 'Project'} task · ${task.file}` : 'Saved as one markdown file.'}</DialogDescription>
-        </DialogHeader>
+    // A full page over the board (not a small dialog), so long titles, notes and links have room.
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={task ? 'Edit task' : 'New task'}
+      className="absolute inset-0 z-20 flex flex-col bg-background"
+      onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); }}
+    >
+      <header className="flex items-center gap-3 border-b border-border px-6 py-3">
+        <Button type="button" variant="ghost" size="sm" className="gap-1.5" onClick={onClose}><ArrowLeft size={14} /> Back to tasks</Button>
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold leading-tight text-foreground">{task ? 'Edit task' : 'New task'}</h2>
+          <p className="truncate text-xs text-muted-foreground">{task ? `${task.scope === 'team' ? 'Team' : 'Project'} task · ${task.file}` : 'Saved as one markdown file.'}</p>
+        </div>
+      </header>
 
-        <form
-          className="space-y-4"
-          onSubmit={(e) => { e.preventDefault(); void save(); }}
-        >
-          <div className="space-y-1.5">
-            <Label htmlFor="task-title">Title</Label>
-            <Input id="task-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
-          </div>
+      <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto grid max-w-6xl gap-8 p-6 lg:grid-cols-[minmax(0,1fr)_21rem] [&>*]:min-w-0">
+            <div className="space-y-5">
+              <div className="space-y-1.5">
+                <Label htmlFor="task-title">Title</Label>
+                <Input id="task-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus className="h-11 text-base font-medium" />
+              </div>
 
-          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
-            <div className="space-y-1.5">
-              <Label>Status</Label>
-              <Select value={status} onValueChange={(v) => setStatus(v as TaskStatus)}>
-                <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
-                <SelectContent>{TASK_STATUSES.map((s) => <SelectItem key={s} value={s}>{STATUS_LABELS[s]}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Priority</Label>
-              <Select value={priority || NO_PRIORITY} onValueChange={(v) => setPriority(v === NO_PRIORITY ? '' : (v as TaskPriority))}>
-                <SelectTrigger aria-label="Priority"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_PRIORITY}>None</SelectItem>
-                  {TASK_PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="task-assignee">Assignee</Label>
-              <Input id="task-assignee" value={assignee} onChange={(e) => setAssignee(e.target.value)} list="task-members" placeholder="Unassigned" />
-              <datalist id="task-members">{members.map((m) => <option key={m} value={m} />)}</datalist>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="task-due">Due date</Label>
-              <Input id="task-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-            </div>
-          </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="task-body">Notes <span className="font-normal text-muted-foreground">(markdown)</span></Label>
+                <Textarea id="task-body" value={body} onChange={(e) => setBody(e.target.value)} rows={14} className="min-h-72 resize-y text-sm leading-relaxed" />
+              </div>
 
-          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
-            <div className="space-y-1.5">
-              <Label htmlFor="task-remind">Remind me</Label>
-              <Input id="task-remind" type="datetime-local" value={remind} onChange={(e) => setRemind(e.target.value)} />
+              <LinksField draft={linksDraft} />
+
+              {task && (
+                <section className="space-y-1.5" aria-label="Comments">
+                  <Label htmlFor="task-comment">Comments</Label>
+                  {task.comments.length > 0 && (
+                    <ul className="max-h-64 space-y-2 overflow-y-auto rounded-md border border-border p-3 text-sm">
+                      {task.comments.map((c, i) => (
+                        <li key={`${c.at}-${i}`}>
+                          <span className="font-medium text-foreground">{c.by || 'someone'}</span>
+                          <span className="text-muted-foreground"> · {c.at.slice(0, 16).replace('T', ' ')}</span>
+                          <p className="whitespace-pre-wrap break-words text-foreground">{c.text}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <Textarea id="task-comment" value={comment} onChange={(e) => setComment(e.target.value)} rows={3} placeholder="Add a comment (saved with the task)" />
+                </section>
+              )}
             </div>
-            <div className="space-y-1.5">
-              <Label>Repeats</Label>
-              <Select value={repeat || NO_REPEAT} onValueChange={(v) => setRepeat(v === NO_REPEAT ? '' : (v as TaskRepeat))}>
-                <SelectTrigger aria-label="Repeats"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_REPEAT}>Never</SelectItem>
-                  {TASK_REPEATS.map((r) => <SelectItem key={r} value={r}>{r[0].toUpperCase() + r.slice(1)}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            {candidates.length > 0 && (
-              <div className="col-span-2 space-y-1.5">
-                <Label>Subtask of</Label>
-                <Select value={parent || NO_PARENT} onValueChange={(v) => setParent(v === NO_PARENT ? '' : v)}>
-                  <SelectTrigger aria-label="Subtask of" className="w-full min-w-0 [&>span]:truncate"><SelectValue /></SelectTrigger>
+
+            <aside className="space-y-4 lg:rounded-lg lg:border lg:border-border lg:bg-card/50 lg:p-4 lg:self-start" aria-label="Details">
+              <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
+                <div className="space-y-1.5">
+                  <Label>Status</Label>
+                  <Select value={status} onValueChange={(v) => setStatus(v as TaskStatus)}>
+                    <SelectTrigger aria-label="Status" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>{TASK_STATUSES.map((s) => <SelectItem key={s} value={s}>{STATUS_LABELS[s]}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Priority</Label>
+                  <Select value={priority || NO_PRIORITY} onValueChange={(v) => setPriority(v === NO_PRIORITY ? '' : (v as TaskPriority))}>
+                    <SelectTrigger aria-label="Priority" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_PRIORITY}>None</SelectItem>
+                      {TASK_PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="task-assignee">Assignee</Label>
+                <Input id="task-assignee" value={assignee} onChange={(e) => setAssignee(e.target.value)} list="task-members" placeholder="Unassigned" />
+                <datalist id="task-members">{members.map((m) => <option key={m} value={m} />)}</datalist>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="task-due">Due date</Label>
+                <Input id="task-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="task-remind">Remind me</Label>
+                <Input id="task-remind" type="datetime-local" value={remind} onChange={(e) => setRemind(e.target.value)} />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Repeats</Label>
+                <Select value={repeat || NO_REPEAT} onValueChange={(v) => setRepeat(v === NO_REPEAT ? '' : (v as TaskRepeat))}>
+                  <SelectTrigger aria-label="Repeats" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NO_PARENT}>Not a subtask</SelectItem>
-                    {parents.map((t) => <SelectItem key={t.id} value={t.id} className="max-w-[28rem]"><span className="truncate">{t.title}</span></SelectItem>)}
+                    <SelectItem value={NO_REPEAT}>Never</SelectItem>
+                    {TASK_REPEATS.map((r) => <SelectItem key={r} value={r}>{r[0].toUpperCase() + r.slice(1)}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-            )}
-          </div>
 
-          {dependencies.length > 0 && (
-            <fieldset className="min-w-0 space-y-1.5">
-              <legend className="text-sm font-medium">Waits for</legend>
-              <div className="max-h-28 space-y-1 overflow-y-auto rounded-md border border-border p-2 text-xs">
-                {dependencies.map((t) => (
-                  <label key={t.id} className="flex items-start gap-2">
-                    <input
-                      type="checkbox"
-                      checked={blockedBy.includes(t.id)}
-                      onChange={(e) => setBlockedBy((cur) => (e.target.checked ? [...cur, t.id] : cur.filter((id) => id !== t.id)))}
-                    />
-                    <span className={cn('min-w-0 break-words', t.status === 'done' && 'text-muted-foreground line-through')}>{t.title}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-
-          <div className="space-y-1.5">
-            <Label htmlFor="task-tags">Tags <span className="font-normal text-muted-foreground">(comma separated)</span></Label>
-            <Input id="task-tags" value={tags} onChange={(e) => setTags(e.target.value)} />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="task-body">Notes <span className="font-normal text-muted-foreground">(markdown)</span></Label>
-            <Textarea id="task-body" value={body} onChange={(e) => setBody(e.target.value)} rows={5} />
-          </div>
-
-          <LinksField draft={linksDraft} />
-
-          {task && (
-            <section className="space-y-1.5" aria-label="Comments">
-              <Label htmlFor="task-comment">Comments</Label>
-              {task.comments.length > 0 && (
-                <ul className="max-h-32 space-y-1.5 overflow-y-auto rounded-md border border-border p-2 text-xs">
-                  {task.comments.map((c, i) => (
-                    <li key={`${c.at}-${i}`}>
-                      <span className="font-medium text-foreground">{c.by || 'someone'}</span>
-                      <span className="text-muted-foreground"> · {c.at.slice(0, 16).replace('T', ' ')}</span>
-                      <p className="whitespace-pre-wrap break-words text-foreground">{c.text}</p>
-                    </li>
-                  ))}
-                </ul>
+              {candidates.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label>Subtask of</Label>
+                  <Select value={parent || NO_PARENT} onValueChange={(v) => setParent(v === NO_PARENT ? '' : v)}>
+                    <SelectTrigger aria-label="Subtask of" className="w-full min-w-0 [&>span]:truncate"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_PARENT}>Not a subtask</SelectItem>
+                      {parents.map((t) => <SelectItem key={t.id} value={t.id} className="max-w-[28rem]"><span className="truncate">{t.title}</span></SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
               )}
-              <Textarea id="task-comment" value={comment} onChange={(e) => setComment(e.target.value)} rows={2} placeholder="Add a comment (saved with the task)" />
-            </section>
-          )}
 
-          {!task && scopes.project && scopes.team && (
-            <fieldset className="min-w-0 space-y-1.5">
-              <legend className="text-sm font-medium">Save in</legend>
-              <div className="flex gap-4 text-xs">
-                {(['project', 'team'] as const).map((s) => (
-                  <label key={s} className="flex items-center gap-1.5">
-                    <input type="radio" name="task-scope" checked={scope === s} onChange={() => setScope(s)} />
-                    {s === 'project' ? 'This project' : 'Shared team folder'}
-                  </label>
-                ))}
+              {dependencies.length > 0 && (
+                <fieldset className="min-w-0 space-y-1.5">
+                  <legend className="text-sm font-medium">Waits for</legend>
+                  <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-border p-2 text-xs">
+                    {dependencies.map((t) => (
+                      <label key={t.id} className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          checked={blockedBy.includes(t.id)}
+                          onChange={(e) => setBlockedBy((cur) => (e.target.checked ? [...cur, t.id] : cur.filter((id) => id !== t.id)))}
+                        />
+                        <span className={cn('min-w-0 break-words', t.status === 'done' && 'text-muted-foreground line-through')}>{t.title}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="task-tags">Tags <span className="font-normal text-muted-foreground">(comma separated)</span></Label>
+                <Input id="task-tags" value={tags} onChange={(e) => setTags(e.target.value)} />
               </div>
-            </fieldset>
-          )}
 
-          {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>}
+              {!task && scopes.project && scopes.team && (
+                <fieldset className="min-w-0 space-y-1.5">
+                  <legend className="text-sm font-medium">Save in</legend>
+                  <div className="flex flex-wrap gap-4 text-xs">
+                    {(['project', 'team'] as const).map((s) => (
+                      <label key={s} className="flex items-center gap-1.5">
+                        <input type="radio" name="task-scope" checked={scope === s} onChange={() => setScope(s)} />
+                        {s === 'project' ? 'This project' : 'Shared team folder'}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+            </aside>
+          </div>
+        </div>
 
-          <DialogFooter className="flex-wrap items-center gap-2 sm:justify-between">
+        <footer className="border-t border-border bg-background px-6 py-3">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3">
+            {error && <p role="alert" className="w-full rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>}
             {task ? (
               confirmingDelete ? (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -254,13 +270,13 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
                 <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmingDelete(true)}>Delete…</Button>
               )
             ) : <span />}
-            <div className="flex gap-2">
+            <div className="ml-auto flex gap-2">
               <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
               <Button type="submit" disabled={saving}>{task ? 'Save' : 'Create'}</Button>
             </div>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </div>
+        </footer>
+      </form>
+    </div>
   );
 }

@@ -228,6 +228,19 @@ describe('editing a task and its links', () => {
     const rowOf = async (t: string) => (await screen.findByText(t)).parentElement as HTMLElement;
     for (const t of ['Urgent', 'Plain']) expect((await rowOf(t)).firstElementChild?.className).toMatch(/\bw-2\b/);
   });
+  it('the task opens as a full page with a way back, and Escape or Back returns to the board', async () => {
+    setup();
+    fireEvent.click(await screen.findByText('Orphan'));
+    const page = await screen.findByRole('dialog', { name: 'Edit task' });
+    expect(within(page).getByRole('heading', { name: 'Edit task' })).toBeTruthy();
+    expect(page.className).toMatch(/inset-0/);
+    fireEvent.click(within(page).getByRole('button', { name: /Back to tasks/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByText('Orphan'));
+    fireEvent.keyDown(await screen.findByLabelText('Title'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.save).not.toHaveBeenCalled();
+  });
   it('a card has a delete button on the board that asks first, then deletes with confirmation', async () => {
     setup();
     await screen.findByText('Orphan');
