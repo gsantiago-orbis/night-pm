@@ -39,12 +39,12 @@ export function projectOf(proposal: Proposal): string {
 
 function Changes({ proposal }: { proposal: Proposal }) {
   return (
-    <dl className="space-y-1.5 text-xs">
+    <dl className="space-y-2 text-sm">
       {proposal.changes.map((change) => {
         // When a value is edited (not added or removed), mark just the words that changed.
         const inline = proposal.kind === 'update' && change.from && change.to ? wordDiff(change.from, change.to) : null;
         return (
-        <div key={change.field} className="grid grid-cols-[5.5rem_1fr] gap-2">
+        <div key={change.field} className="grid grid-cols-[7rem_1fr] gap-3">
           <dt className="pt-0.5 text-muted-foreground">{change.field}</dt>
           <dd className="min-w-0 space-y-0.5">
             {proposal.kind !== 'create' && change.from && (
@@ -137,7 +137,7 @@ export function ProposalsDialog({ proposals, onClose }: ProposalsDialogProps) {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[92vh] w-[calc(100vw-4rem)] overflow-y-auto sm:max-w-5xl [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>Proposed changes</DialogTitle>
           <DialogDescription>Agents can only suggest. Nothing below is written until you apply it.</DialogDescription>
@@ -196,13 +196,13 @@ export function ProposalsDialog({ proposals, onClose }: ProposalsDialogProps) {
         ) : (
           <ul className="space-y-3">
             {proposals.map((proposal) => (
-              <li key={proposal.id} className="space-y-2.5 rounded-lg border border-border p-3">
+              <li key={proposal.id} className="space-y-3 rounded-lg border border-border p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   {bulkable.length > 1 && proposal.kind !== 'delete' && (
                     <input type="checkbox" aria-label={`Select ${proposal.title}`} checked={selected.has(proposal.id)} disabled={working} onChange={() => toggle(proposal.id)} />
                   )}
                   <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', KIND[proposal.kind].tone)}>{KIND[proposal.kind].label}</span>
-                  <span className="text-sm font-medium text-foreground">{proposal.title}</span>
+                  <span className="min-w-0 break-words text-base font-medium text-foreground">{proposal.title}</span>
                   <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                     <Robot size={12} /> {proposal.proposedBy} · {formatDistanceToNow(parseISO(proposal.createdAt), { addSuffix: true })}
                     {proposal.scope === 'team' && <span className="ml-1 rounded bg-secondary px-1 uppercase">Team</span>}
