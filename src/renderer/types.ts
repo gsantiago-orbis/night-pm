@@ -98,6 +98,8 @@ export interface Standup {
   done: string[];
   inProgress: string[];
   blocked: string[];
+  /** Tasks not started but due within a week; absent in standups saved before tasks were included. */
+  comingUp?: string[];
   events: string[];
   createdOn: string;
 }

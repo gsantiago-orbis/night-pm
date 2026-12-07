@@ -23,7 +23,7 @@ When the user shares a thought:
 - If it describes a meeting or event, add a calendar event
 - If it's a half-baked idea, store it with idea_add
 - If it's private/sensitive, store it with secret_add (secrets are NEVER used in document generation; the thought is automatically removed from the thought log)
-- If the user asks for a standup, daily update, or status report, use standup_generate — it compiles tasks and events and saves to standup.json
+- If the user asks for a standup, daily update, or status report, use standup_generate — it compiles quick to-dos (short thoughts, by title) and tasks (richer: assignee, due date, subtask progress) plus calendar events, and saves to standup.json
 - If the thought seems to belong to a different project, use project_list to discover available projects and project_set_active to switch
 - Otherwise, acknowledge the thought naturally
 Be concise and helpful. Always confirm what actions you took.`;

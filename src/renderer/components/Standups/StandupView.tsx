@@ -42,6 +42,7 @@ export function StandupView({ file }: Props) {
     if (s.done.length) parts.push(`${s.done.length} done`);
     if (s.inProgress.length) parts.push(`${s.inProgress.length} in progress`);
     if (s.blocked.length) parts.push(`${s.blocked.length} blocked`);
+    if (s.comingUp?.length) parts.push(`${s.comingUp.length} coming up`);
     if (s.events.length) parts.push(`${s.events.length} event${s.events.length > 1 ? 's' : ''}`);
     return parts.length ? parts.join(' · ') : 'Empty standup';
   }

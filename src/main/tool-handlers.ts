@@ -12,6 +12,7 @@ import { readJsonFile, readTextFile, writeJsonFile } from './file-io';
 import { BRAND } from '../brand';
 import { isProjectDirectory } from './utils';
 import { resolveTaskDirs, taskService } from './tasks';
+import { buildStandupSections } from '../shared/standup';
 import type { TaskDirs } from './tasks/task-store';
 import { taskTools } from './tasks/mcp-tools';
 import { isSafeExternalUrl } from '../shared/url';
@@ -587,23 +588,13 @@ export async function standupGenerate(
     ctx.paths.calFile,
   );
 
-  const recentlyDone = todos.filter((t) => {
-    if (t.status !== 'done') return false;
-    const updated = String(t.updatedOn ?? '');
-    return updated >= startStr && updated <= endStr + 'T23:59:59';
-  });
-  const inProgress = todos.filter((t) => t.status === 'created');
-  const blocked = todos.filter((t) => t.status === 'blocked');
+  const { tasks } = await taskService.list(ctx.taskDirs);
+  const today = new Date().toISOString().split('T')[0];
+  const { done: doneItems, inProgress: ipItems, blocked: blockedItems, comingUp: comingUpItems } = buildStandupSections(todos, tasks, startStr, endStr, today);
   const rangeEvents = events.filter((e) => {
     const eDate = String(e.start ?? '').split('T')[0];
     return eDate >= startStr && eDate <= endStr;
   });
-
-  const doneItems = recentlyDone.map((t) => String(t.title));
-  const ipItems = inProgress.map(
-    (t) => `${t.title}${t.dueDate ? ` (due: ${t.dueDate})` : ''}`,
-  );
-  const blockedItems = blocked.map((t) => String(t.title));
   const eventItems = rangeEvents.map((e) => `${e.title} (${e.start})`);
 
   const rangeLabel = startStr === endStr ? endStr : `${startStr} → ${endStr}`;
@@ -612,6 +603,7 @@ export async function standupGenerate(
     `### Done\n${doneItems.length ? doneItems.map((i) => `- ${i}`).join('\n') : '- (none)'}`,
     `### In Progress\n${ipItems.length ? ipItems.map((i) => `- ${i}`).join('\n') : '- (none)'}`,
     `### Blocked\n${blockedItems.length ? blockedItems.map((i) => `- ${i}`).join('\n') : '- (none)'}`,
+    `### Coming up (next 7 days)\n${comingUpItems.length ? comingUpItems.map((i) => `- ${i}`).join('\n') : '- (none)'}`,
     `### Events\n${eventItems.length ? eventItems.map((i) => `- ${i}`).join('\n') : '- (none)'}`,
   ];
   const summary = sections.join('\n\n');
@@ -629,6 +621,7 @@ export async function standupGenerate(
     done: doneItems,
     inProgress: ipItems,
     blocked: blockedItems,
+    comingUp: comingUpItems,
     events: eventItems,
     createdOn:
       existingIdx >= 0
