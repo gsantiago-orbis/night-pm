@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { UNASSIGNED, compareTasks, filterTasks, groupByAssignee, groupByStatus, initials, isOverdue, linkLabel, type Task } from '../shared/tasks';
+import { UNASSIGNED, compareTasks, filterTasks, groupByAssignee, groupByStatus, initials, isOverdue, linkLabel, blankTask, type Task } from '../shared/tasks';
 
-const task = (over: Partial<Task>): Task => ({
+const task = (over: Partial<Task>): Task => blankTask({
   id: over.title ?? 'x', title: 'T', status: 'todo', assignee: '', due: '', priority: '', tags: [], links: [], created: '', updated: '', body: '',
   file: 'f.md', scope: 'project', extra: {}, hash: '', ...over,
 });

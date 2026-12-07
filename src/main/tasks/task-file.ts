@@ -2,10 +2,14 @@ import * as yaml from 'js-yaml';
 import { isSafeExternalUrl } from '../../shared/url';
 import {
   TASK_PRIORITIES,
+  TASK_REPEATS,
   TASK_STATUSES,
+  blankTask,
   type Task,
+  type TaskComment,
   type TaskLink,
   type TaskPriority,
+  type TaskRepeat,
   type TaskScope,
   type TaskStatus,
 } from '../../shared/tasks';
@@ -29,7 +33,7 @@ import {
 const FRONT_MATTER = /^﻿?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
 /** CORE keeps `2026-01-05` a string; the default schema would turn it into a Date. */
 const SCHEMA = yaml.CORE_SCHEMA;
-const KNOWN = ['id', 'title', 'status', 'assignee', 'due', 'priority', 'tags', 'links', 'created', 'updated'];
+const KNOWN = ['id', 'title', 'status', 'assignee', 'due', 'remind', 'priority', 'repeat', 'tags', 'parent', 'blockedBy', 'links', 'rank', 'completed', 'comments', 'created', 'updated'];
 
 const STATUS_ALIASES: Record<string, TaskStatus> = {
   todo: 'todo', 'to do': 'todo', 'to-do': 'todo', created: 'todo', open: 'todo', new: 'todo', backlog: 'todo', pending: 'todo',
@@ -52,6 +56,32 @@ function asString(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   return typeof value === 'string' ? value.trim() : String(value);
+}
+
+function normalizeRepeat(value: unknown): TaskRepeat | '' {
+  const key = String(value ?? '').trim().toLowerCase();
+  return (TASK_REPEATS as readonly string[]).includes(key) ? (key as TaskRepeat) : '';
+}
+
+function normalizeIds(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
+  return [...new Set(list.map((v) => asString(v)).filter(Boolean))];
+}
+
+function normalizeRank(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeComments(value: unknown): TaskComment[] {
+  if (!Array.isArray(value)) return [];
+  const out: TaskComment[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const { at, by, text } = item as Record<string, unknown>;
+    if (asString(text)) out.push({ at: asString(at), by: asString(by), text: asString(text) });
+  }
+  return out;
 }
 
 function normalizeTags(value: unknown): string[] {
@@ -97,23 +127,29 @@ export function parseTaskFile(raw: string, file: string, scope: TaskScope): Pars
   for (const [key, value] of Object.entries(data)) if (!KNOWN.includes(key)) extra[key] = value;
   return {
     ok: true,
-    task: {
+    task: blankTask({
       id: asString(data.id) || stem,
       title,
       status: normalizeStatus(data.status),
       assignee: asString(data.assignee),
       due: asString(data.due),
+      remind: asString(data.remind),
       priority: normalizePriority(data.priority),
+      repeat: normalizeRepeat(data.repeat),
       tags: normalizeTags(data.tags),
+      parent: asString(data.parent),
+      blockedBy: normalizeIds(data.blockedBy),
       links: normalizeLinks(data.links),
+      rank: normalizeRank(data.rank),
+      completed: asString(data.completed),
+      comments: normalizeComments(data.comments),
       created: asString(data.created),
       updated: asString(data.updated),
       body: body.replace(/^\r?\n+/, '').replace(/\s+$/, ''),
       file,
       scope,
       extra,
-      hash: '',
-    },
+    }),
   };
 }
 
@@ -127,9 +163,16 @@ export function serializeTask(task: Task): string {
   const front: Record<string, unknown> = { id: task.id, title: task.title, status: task.status };
   if (task.assignee) front.assignee = task.assignee;
   if (task.due) front.due = task.due;
+  if (task.remind) front.remind = task.remind;
   if (task.priority) front.priority = task.priority;
+  if (task.repeat) front.repeat = task.repeat;
   if (task.tags.length) front.tags = task.tags;
+  if (task.parent) front.parent = task.parent;
+  if (task.blockedBy.length) front.blockedBy = task.blockedBy;
   if (task.links.length) front.links = task.links.map((l) => (l.title ? { url: l.url, title: l.title } : { url: l.url }));
+  if (task.rank !== null) front.rank = task.rank;
+  if (task.completed) front.completed = task.completed;
+  if (task.comments.length) front.comments = task.comments.map((c) => ({ at: c.at, by: c.by, text: c.text }));
   front.created = task.created;
   front.updated = task.updated;
   for (const [key, value] of Object.entries(task.extra)) if (!(key in front)) front[key] = value;
@@ -145,9 +188,14 @@ export interface TaskInput {
   status?: string;
   assignee?: string;
   due?: string;
+  remind?: string;
   priority?: string;
+  repeat?: string;
   tags?: string[];
+  parent?: string;
+  blockedBy?: string[];
   links?: TaskLink[];
+  rank?: number | null;
   body?: string;
 }
 
@@ -158,6 +206,11 @@ export function validateTaskInput(input: TaskInput): string | null {
   if (input.status !== undefined && !(TASK_STATUSES as readonly string[]).includes(input.status)) return `Status must be one of: ${TASK_STATUSES.join(', ')}.`;
   if (input.priority !== undefined && input.priority !== '' && !(TASK_PRIORITIES as readonly string[]).includes(input.priority)) return `Priority must be one of: ${TASK_PRIORITIES.join(', ')}.`;
   if (input.due !== undefined && input.due !== '' && !DATE_PATTERN.test(input.due)) return 'Due date must look like 2026-03-31.';
+  if (input.remind !== undefined && input.remind !== '' && !DATE_PATTERN.test(input.remind)) return 'Reminder must look like 2026-03-31T09:00.';
+  if (input.repeat !== undefined && input.repeat !== '' && !(TASK_REPEATS as readonly string[]).includes(input.repeat)) return `Repeat must be one of: ${TASK_REPEATS.join(', ')}.`;
+  if (input.parent !== undefined && (input.parent.length > 200 || /[\r\n]/.test(input.parent))) return 'Parent must be a task id.';
+  if ((input.blockedBy ?? []).length > 50 || (input.blockedBy ?? []).some((id) => !id.trim() || id.length > 200 || /[\r\n,]/.test(id))) return 'blockedBy must be a list of up to 50 task ids.';
+  if (input.rank !== undefined && input.rank !== null && !Number.isFinite(input.rank)) return 'Rank must be a number.';
   if (input.assignee !== undefined && (input.assignee.length > 120 || /[\r\n]/.test(input.assignee))) return 'Assignee must be a single line of at most 120 characters.';
   for (const link of input.links ?? []) {
     if (!isSafeExternalUrl(link.url)) return `Link "${link.url}" is not allowed: only http, https and mailto links can be attached.`;

@@ -3,9 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import { TasksView } from '../renderer/components/Tasks/TasksView';
 import { describeResult } from '../renderer/components/Tasks/ProposalsDialog';
-import type { ApplyResult, Proposal, Task } from '../shared/tasks';
+import { blankTask, type ApplyResult, type Proposal, type Task } from '../shared/tasks';
 
-const task = (over: Partial<Task> & { title: string }): Task => ({
+const task = (over: Partial<Task> & { title: string }): Task => blankTask({
   id: over.title, status: 'todo', assignee: '', due: '', priority: '', tags: [], links: [], created: '', updated: '', body: '',
   file: `${over.title}.md`, scope: 'project', extra: {}, hash: `h-${over.title}`, ...over,
 });

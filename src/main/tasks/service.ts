@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import {
+  blankTask,
+  localDate,
+  nextDue,
+  relationProblem,
+  shiftRemind,
+} from '../../shared/tasks';
 import type {
   ApplyResult,
   CommitOutcome,
@@ -62,6 +69,10 @@ export interface TaskPatch extends TaskInput {
   addLinks?: TaskLink[];
   removeLinks?: string[];
   appendBody?: string;
+  /** Adds one comment to the task's history. */
+  addComment?: string;
+  /** Who is commenting (the connected agent's name, or the user's). */
+  commentBy?: string;
 }
 
 export interface Located {
@@ -73,7 +84,7 @@ export interface Located {
 const text = (value: string) => value.trim() || '(none)';
 const linkLine = (l: TaskLink) => (l.title ? `${l.title} <${l.url}>` : l.url);
 
-export function diffTasks(before: Task | null, after: Task | null): TaskChange[] {
+export function diffTasks(before: Task | null, after: Task | null, titleOf: (id: string) => string = (id) => id): TaskChange[] {
   const changes: TaskChange[] = [];
   const add = (field: string, from: string, to: string) => {
     if (from !== to) changes.push({ field, from, to });
@@ -85,10 +96,17 @@ export function diffTasks(before: Task | null, after: Task | null): TaskChange[]
   add('Status', a?.status ?? '', b?.status ?? '');
   add('Assignee', a?.assignee ?? '', b?.assignee ?? '');
   add('Due', a?.due ?? '', b?.due ?? '');
+  add('Reminder', a?.remind ?? '', b?.remind ?? '');
+  add('Repeats', a?.repeat ?? '', b?.repeat ?? '');
   add('Priority', a?.priority ?? '', b?.priority ?? '');
   add('Tags', (a?.tags ?? []).join(', '), (b?.tags ?? []).join(', '));
+  add('Subtask of', a?.parent ? titleOf(a.parent) : '', b?.parent ? titleOf(b.parent) : '');
+  add('Waits for', (a?.blockedBy ?? []).map(titleOf).join(', '), (b?.blockedBy ?? []).map(titleOf).join(', '));
   add('Links', (a?.links ?? []).map(linkLine).join('\n'), (b?.links ?? []).map(linkLine).join('\n'));
   add('Notes', clip(a?.body ?? ''), clip(b?.body ?? ''));
+  const had = a?.comments.length ?? 0;
+  const added = (b?.comments ?? []).slice(had);
+  if (added.length) add('Comment', '', added.map((c) => (c.by ? `${c.by}: ${c.text}` : c.text)).join('\n'));
   return changes;
 }
 
@@ -134,6 +152,28 @@ export class TaskService {
     return { ok: true, found: hits[0] };
   }
 
+  /** Field validation plus the checks that need other tasks: the parent and dependencies must exist and must not loop. */
+  private async validate(dirs: TaskDirs, id: string, current: Task | null, patch: TaskPatch): Promise<string | null> {
+    const invalid = validateTaskInput({ ...patch, links: [...(patch.links ?? []), ...(patch.addLinks ?? [])] });
+    if (invalid) return invalid;
+    if (patch.addComment !== undefined && (!patch.addComment.trim() || patch.addComment.length > 4000)) return 'A comment must be 1 to 4000 characters.';
+    const parent = patch.parent ?? current?.parent ?? '';
+    const blockedBy = patch.blockedBy ?? current?.blockedBy ?? [];
+    const touched = patch.parent !== undefined || patch.blockedBy !== undefined;
+    if (!touched || (!parent && blockedBy.length === 0)) return null;
+    const all = (await this.list(dirs)).tasks;
+    const known = new Set(all.map((t) => t.id));
+    if (parent && !known.has(parent)) return `Parent task "${parent}" does not exist.`;
+    const missing = blockedBy.find((dep) => !known.has(dep));
+    if (missing) return `Task "${missing}" (in blockedBy) does not exist.`;
+    return relationProblem(all, id, blockedBy, parent);
+  }
+
+  private async titles(dirs: TaskDirs): Promise<(id: string) => string> {
+    const map = new Map((await this.list(dirs)).tasks.map((t) => [t.id, t.title]));
+    return (id) => map.get(id) ?? id;
+  }
+
   // ── proposing (never writes) ────────────────────────────
 
   private stamp = () => this.deps.now().toISOString();
@@ -157,11 +197,11 @@ export class TaskService {
     const dir = dirFor(dirs, scope);
     if (!dir) return fail(scope === 'team' ? 'No team task folder is configured. Set one in Settings.' : 'No project is open.');
     if (!input.title?.trim()) return fail('A title is required.');
-    const invalid = validateTaskInput(input);
-    if (invalid) return fail(invalid);
     const task = buildTask(scope, input, this.stamp());
     const id = task.id;
-    const changes = diffTasks(null, task);
+    const invalid = await this.validate(dirs, id, null, input);
+    if (invalid) return fail(invalid);
+    const changes = diffTasks(null, task, await this.titles(dirs));
     return this.wrap(() =>
       this.register({
         dir,
@@ -177,10 +217,10 @@ export class TaskService {
     const located = await this.locate(dirs, id, scope);
     if (!located.ok) return located;
     const { task: before, dir, raw } = located.found;
-    const invalid = validateTaskInput({ ...patch, links: [...(patch.links ?? []), ...(patch.addLinks ?? [])] });
+    const invalid = await this.validate(dirs, id, before, patch);
     if (invalid) return fail(invalid);
     const after = applyPatch(before, patch, this.stamp());
-    const changes = diffTasks(before, after);
+    const changes = diffTasks(before, after, await this.titles(dirs));
     if (changes.length === 0) return fail('No changes: the task already has these values.');
     return this.wrap(() =>
       this.register({
@@ -197,13 +237,14 @@ export class TaskService {
     const located = await this.locate(dirs, id, scope);
     if (!located.ok) return located;
     const { task: before, dir, raw } = located.found;
+    const titleOf = await this.titles(dirs);
     return this.wrap(() =>
       this.register({
         dir,
         baseHash: hashContent(raw),
         before,
         after: null,
-        proposal: { kind: 'delete', scope: before.scope, taskId: id, file: before.file, title: before.title, summary: `Delete task "${before.title}"`, changes: diffTasks(before, null), proposedBy },
+        proposal: { kind: 'delete', scope: before.scope, taskId: id, file: before.file, title: before.title, summary: `Delete task "${before.title}"`, changes: diffTasks(before, null, titleOf), proposedBy },
       }),
     );
   }
@@ -259,6 +300,7 @@ export class TaskService {
       return { ok: false, error: err instanceof Error ? err.message : 'Invalid task file.' };
     }
 
+    let spawned: Task | null = null;
     try {
       if (proposal.kind === 'create') {
         if (!after) return { ok: false, error: 'Proposal is missing its content.' };
@@ -274,7 +316,9 @@ export class TaskService {
         if (hashContent(current) !== baseHash) return this.stale(proposalId, 'The task changed on disk after this was proposed.');
         if (proposal.kind === 'update') {
           if (!after) return { ok: false, error: 'Proposal is missing its content.' };
-          await replaceFile(target, serializeTask({ ...after, updated: this.stamp() }));
+          const now = this.stamp();
+          await replaceFile(target, serializeTask({ ...after, updated: now, completed: after.completed ? now : '' }));
+          if (stored.before && stored.before.status !== 'done' && after.status === 'done') spawned = await this.spawnNext(dir, after).catch(() => null);
         } else {
           await this.deps.trash(target);
         }
@@ -287,7 +331,8 @@ export class TaskService {
     this.changed();
     const message = commitMessage(proposal);
     const commit = await this.deps.commit(target, message.subject, message.body);
-    return { ok: true, taskId: proposal.taskId ?? undefined, commit };
+    if (spawned) await this.deps.commit(taskPath(dir, spawned.file), `tasks: schedule next "${spawned.title}"`, `Created because "${spawned.title}" repeats ${spawned.repeat}.`);
+    return { ok: true, taskId: proposal.taskId ?? undefined, commit, ...(spawned ? { next: { title: spawned.title, due: spawned.due } } : {}) };
   }
 
   /** A proposal that can no longer be applied safely is dropped; the agent has to propose again from the current file. */
@@ -297,19 +342,52 @@ export class TaskService {
     return { ok: false, error: `${why} Nothing was written. Ask the agent to propose the change again.` };
   }
 
+  /**
+   * Finishing a repeating task creates the next one (same fields, next due date,
+   * reminder moved with it, status To do, no comments). Skipped if that occurrence
+   * already exists, so applying or saving twice never doubles it.
+   */
+  private async spawnNext(dir: string, done: Task): Promise<Task | null> {
+    if (!done.repeat) return null;
+    const today = localDate(this.deps.now());
+    const from = done.due || today;
+    const due = nextDue(from, done.repeat, today);
+    const existing = (await listTasksIn(dir, done.scope)).tasks;
+    if (existing.some((t) => t.extra.repeatedFrom === done.id && t.due === due)) return null;
+    const now = this.stamp();
+    const id = newTaskId();
+    const next = blankTask({
+      ...done,
+      id,
+      status: 'todo',
+      due,
+      remind: done.remind ? shiftRemind(done.remind, from, due) : '',
+      completed: '',
+      comments: [],
+      blockedBy: [],
+      created: now,
+      updated: now,
+      file: newTaskFileName(done.title, id),
+      extra: { ...done.extra, repeatedFrom: done.id },
+      hash: '',
+    });
+    await writeNewFile(taskPath(dir, next.file), serializeTask(next));
+    return next;
+  }
+
   // ── the user's own edits from the board ─────────────────
 
   /** Create or edit a task directly. The user is the one acting, so there is no proposal. */
-  async userSave(dirs: TaskDirs, req: { scope: TaskScope; id?: string; expectedHash?: string; fields: TaskPatch }): Promise<Result<{ task: Task }>> {
+  async userSave(dirs: TaskDirs, req: { scope: TaskScope; id?: string; expectedHash?: string; fields: TaskPatch }): Promise<Result<{ task: Task; next?: { title: string; due: string } }>> {
     const { scope, id, expectedHash, fields } = req;
-    const invalid = validateTaskInput({ ...fields, links: [...(fields.links ?? []), ...(fields.addLinks ?? [])] });
-    if (invalid) return fail(invalid);
     try {
       if (!id) {
         const dir = dirFor(dirs, scope);
         if (!dir) return fail(scope === 'team' ? 'No team task folder is configured. Set one in Settings.' : 'No project is open.');
         if (!fields.title?.trim()) return fail('A title is required.');
         const task = buildTask(scope, fields, this.stamp());
+        const invalid = await this.validate(dirs, task.id, null, fields);
+        if (invalid) return fail(invalid);
         const content = serializeTask(task);
         await writeNewFile(taskPath(dir, task.file), content);
         return { ok: true, task: { ...task, hash: hashContent(content) } };
@@ -318,10 +396,13 @@ export class TaskService {
       if (!located.ok) return located;
       const { task: before, dir, raw } = located.found;
       if (expectedHash !== undefined && hashContent(raw) !== expectedHash) return fail('This task was changed elsewhere. Reload and try again.');
+      const invalid = await this.validate(dirs, id, before, fields);
+      if (invalid) return fail(invalid);
       const after = applyPatch(before, fields, this.stamp());
       const content = serializeTask(after);
       await replaceFile(taskPath(dir, before.file), content);
-      return { ok: true, task: { ...after, hash: hashContent(content) } };
+      const spawned = before.status !== 'done' && after.status === 'done' ? await this.spawnNext(dir, after).catch(() => null) : null;
+      return { ok: true, task: { ...after, hash: hashContent(content) }, ...(spawned ? { next: { title: spawned.title, due: spawned.due } } : {}) };
     } catch (err) {
       return fail(err instanceof Error ? err.message : 'Could not save the task.');
     }
@@ -347,23 +428,28 @@ export class TaskService {
 function buildTask(scope: TaskScope, input: TaskInput, now: string): Task {
   const id = newTaskId();
   const title = (input.title ?? '').trim();
-  return {
+  const status = (input.status as Task['status']) ?? 'todo';
+  return blankTask({
     id,
     title,
-    status: (input.status as Task['status']) ?? 'todo',
+    status,
     assignee: input.assignee?.trim() ?? '',
     due: input.due ?? '',
+    remind: input.remind ?? '',
     priority: (input.priority as Task['priority']) ?? '',
+    repeat: (input.repeat as Task['repeat']) ?? '',
     tags: [...new Set((input.tags ?? []).map((t) => t.trim()))],
+    parent: input.parent ?? '',
+    blockedBy: [...new Set(input.blockedBy ?? [])],
     links: dedupeLinks(input.links ?? []),
+    rank: input.rank ?? null,
+    completed: status === 'done' ? now : '',
     created: now,
     updated: now,
     body: (input.body ?? '').replace(/\s+$/, ''),
     file: newTaskFileName(title, id),
     scope,
-    extra: {},
-    hash: '',
-  };
+  });
 }
 
 function dedupeLinks(links: TaskLink[]): TaskLink[] {
@@ -380,11 +466,16 @@ function dedupeLinks(links: TaskLink[]): TaskLink[] {
 
 /** Apply a patch to a copy of the task. Unknown front-matter keys and everything not mentioned stay as they were. */
 export function applyPatch(task: Task, patch: TaskPatch, updated: string): Task {
-  const next: Task = { ...task, tags: [...task.tags], links: [...task.links], extra: { ...task.extra } };
+  const next: Task = { ...task, tags: [...task.tags], links: [...task.links], blockedBy: [...task.blockedBy], comments: [...task.comments], extra: { ...task.extra } };
   if (patch.title !== undefined) next.title = patch.title.trim();
   if (patch.status !== undefined) next.status = patch.status as Task['status'];
   if (patch.assignee !== undefined) next.assignee = patch.assignee.trim();
   if (patch.due !== undefined) next.due = patch.due;
+  if (patch.remind !== undefined) next.remind = patch.remind;
+  if (patch.repeat !== undefined) next.repeat = patch.repeat as Task['repeat'];
+  if (patch.parent !== undefined) next.parent = patch.parent;
+  if (patch.blockedBy !== undefined) next.blockedBy = [...new Set(patch.blockedBy)];
+  if (patch.rank !== undefined) next.rank = patch.rank;
   if (patch.priority !== undefined) next.priority = patch.priority as Task['priority'];
   if (patch.tags !== undefined) next.tags = [...new Set(patch.tags.map((t) => t.trim()))];
   if (patch.links !== undefined) next.links = dedupeLinks(patch.links);
@@ -395,6 +486,10 @@ export function applyPatch(task: Task, patch: TaskPatch, updated: string): Task 
   if (patch.addLinks?.length) next.links = dedupeLinks([...next.links, ...patch.addLinks]);
   if (patch.body !== undefined) next.body = patch.body.replace(/\s+$/, '');
   if (patch.appendBody?.trim()) next.body = next.body ? `${next.body}\n\n${patch.appendBody.trim()}` : patch.appendBody.trim();
+  if (patch.addComment?.trim()) next.comments = [...next.comments, { at: updated, by: patch.commentBy?.trim() ?? '', text: patch.addComment.trim() }];
+  // The completion date follows the status: set when a task becomes done, cleared if it is reopened.
+  if (next.status === 'done' && task.status !== 'done') next.completed = updated;
+  else if (next.status !== 'done') next.completed = '';
   next.updated = updated;
   return next;
 }

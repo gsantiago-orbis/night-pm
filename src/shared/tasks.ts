@@ -11,6 +11,15 @@ export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
 export const STATUS_LABELS: Record<TaskStatus, string> = { todo: 'To do', doing: 'In progress', blocked: 'Blocked', done: 'Done' };
 
+export const TASK_REPEATS = ['daily', 'weekdays', 'weekly', 'monthly'] as const;
+export type TaskRepeat = (typeof TASK_REPEATS)[number];
+
+export interface TaskComment {
+  at: string;
+  by: string;
+  text: string;
+}
+
 /** `project` = `<project>/tasks`, `team` = the shared folder from settings (for example a synced SharePoint library). */
 export type TaskScope = 'project' | 'team';
 
@@ -37,6 +46,19 @@ export interface Task {
   /** File name inside the task folder, for example `write-spec-1a2b3c4d.md`. */
   file: string;
   scope: TaskScope;
+  /** When to be reminded, local time `YYYY-MM-DDTHH:MM`, or ''. Independent of the due date. */
+  remind: string;
+  /** Id of the task this is a subtask of, or ''. */
+  parent: string;
+  /** Ids of tasks that must be done first. */
+  blockedBy: string[];
+  /** When a repeating task is finished, the next one is created. */
+  repeat: TaskRepeat | '';
+  /** Manual position within a column (lower is higher up). null = ordered by due date and priority. */
+  rank: number | null;
+  /** When the task was marked done, or ''. */
+  completed: string;
+  comments: TaskComment[];
   /** Front-matter keys this app does not know. They are written back untouched. */
   extra: Record<string, unknown>;
   /** Fingerprint of the file as read. A save sends it back so an edit made elsewhere in the meantime is never overwritten. */
@@ -83,6 +105,8 @@ export interface ApplyResult {
   error?: string;
   taskId?: string;
   commit?: CommitOutcome;
+  /** Set when finishing a repeating task created its next occurrence. */
+  next?: { title: string; due: string };
 }
 
 export const UNASSIGNED = 'Unassigned';
@@ -191,4 +215,117 @@ export function linkLabel(link: TaskLink): string {
   } catch {
     return link.url;
   }
+}
+
+/** A complete task with sensible defaults; override what you need. The one place a Task is built from scratch. */
+export function blankTask(over: Partial<Task> = {}): Task {
+  return {
+    id: '', title: '', status: 'todo', assignee: '', due: '', priority: '', tags: [], links: [], created: '', updated: '', body: '',
+    file: '', scope: 'project', remind: '', parent: '', blockedBy: [], repeat: '', rank: null, completed: '', comments: [],
+    extra: {}, hash: '', ...over,
+  };
+}
+
+// ── who "I" am ────────────────────────────────────────────
+
+/** `Ana Lopez, ana.lopez@contoso.com` -> two names this person goes by. */
+export function parseIdentities(me: string): string[] {
+  return [...new Set(me.split(/[,;\n]/).map(memberKey).filter(Boolean))];
+}
+
+/** True when the task is assigned to one of the identities (case-insensitive; an e-mail also matches its local part). */
+export function isMine(task: Task, identities: string[]): boolean {
+  const key = memberKey(task.assignee);
+  if (!key || identities.length === 0) return false;
+  const local = (value: string) => value.split('@')[0];
+  return identities.some((id) => id === key || local(id) === key || id === local(key) || (id.includes('@') && key.includes('@') && id === key));
+}
+
+// ── dates ─────────────────────────────────────────────────
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** `YYYY-MM-DD` of a date in local time. */
+export const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** `YYYY-MM-DDTHH:MM` of a date in local time. */
+export const localDateTime = (d: Date) => `${localDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+function parseLocal(value: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(value);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * The next due date for a repeating task, always after `from`'s date and never
+ * in the past relative to `today`, so finishing a task weeks late does not
+ * create a backlog of already-overdue copies.
+ */
+export function nextDue(due: string, repeat: TaskRepeat, today: string): string {
+  const start = parseLocal(due) ?? parseLocal(today) ?? new Date();
+  const floor = parseLocal(today) ?? start;
+  const next = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const step = () => {
+    if (repeat === 'daily') next.setDate(next.getDate() + 1);
+    else if (repeat === 'weekly') next.setDate(next.getDate() + 7);
+    else if (repeat === 'weekdays') {
+      do next.setDate(next.getDate() + 1); while (next.getDay() === 0 || next.getDay() === 6);
+    } else {
+      // Monthly keeps the day of month, clamped to the end of shorter months.
+      const day = start.getDate();
+      next.setDate(1);
+      next.setMonth(next.getMonth() + 1);
+      next.setDate(Math.min(day, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()));
+    }
+  };
+  step();
+  for (let guard = 0; guard < 4000 && localDate(next) < localDate(floor); guard++) step();
+  return localDate(next);
+}
+
+/** Move a reminder by the same number of days the due date moved. */
+export function shiftRemind(remind: string, oldDue: string, newDue: string): string {
+  const r = parseLocal(remind);
+  const a = parseLocal(oldDue);
+  const b = parseLocal(newDue);
+  if (!r || !a || !b) return '';
+  const days = Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86_400_000);
+  r.setDate(r.getDate() + days);
+  return localDateTime(r);
+}
+
+// ── relations ─────────────────────────────────────────────
+
+/** Subtask progress of a parent: how many of its children are done. */
+export function subtaskProgress(parent: Task, all: Task[]): { done: number; total: number } {
+  const children = all.filter((t) => t.parent === parent.id && t.scope === parent.scope);
+  return { done: children.filter((t) => t.status === 'done').length, total: children.length };
+}
+
+/** The tasks this one is still waiting for (dependencies that are not done). */
+export function openDependencies(task: Task, all: Task[]): Task[] {
+  return task.blockedBy.map((id) => all.find((t) => t.id === id)).filter((t): t is Task => !!t && t.status !== 'done');
+}
+
+/**
+ * A message when giving `id` these `blockedBy` ids (and `parent`) would create a loop
+ * (A waits for B waits for A, or a task as its own ancestor); otherwise null.
+ */
+export function relationProblem(all: Task[], id: string, blockedBy: string[], parent: string): string | null {
+  if (blockedBy.includes(id)) return 'A task cannot depend on itself.';
+  if (parent === id) return 'A task cannot be its own parent.';
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const reaches = (from: string, target: string, seen = new Set<string>()): boolean => {
+    if (from === target) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    return (byId.get(from)?.blockedBy ?? []).some((next) => reaches(next, target, seen));
+  };
+  for (const dep of blockedBy) if (reaches(dep, id)) return `That would make a loop: "${byId.get(dep)?.title ?? dep}" already waits for this task.`;
+  let up = parent;
+  for (let hops = 0; up && hops < 200; hops++) {
+    if (up === id) return 'That would make a task its own ancestor.';
+    up = byId.get(up)?.parent ?? '';
+  }
+  return null;
 }

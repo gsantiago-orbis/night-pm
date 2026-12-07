@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseTaskFile, serializeTask, validateTaskInput, normalizeStatus } from '../main/tasks/task-file';
-import type { Task } from '../shared/tasks';
+import { blankTask, type Task } from '../shared/tasks';
 
 const ok = (raw: string, file = 'a-1.md') => {
   const r = parseTaskFile(raw, file, 'project');
@@ -51,7 +51,7 @@ describe('parseTaskFile', () => {
 });
 
 describe('serializeTask', () => {
-  const base: Task = { id: 't1', title: 'Write spec', status: 'doing', assignee: 'ana', due: '2026-03-31', priority: 'high', tags: ['a'], links: [{ url: 'https://x.test', title: 'X' }], created: '2026-01-01T00:00:00.000Z', updated: '2026-01-02T00:00:00.000Z', body: 'Notes\n\n- one', file: 'w.md', scope: 'project', extra: {}, hash: '' };
+  const base: Task = blankTask({ id: 't1', title: 'Write spec', status: 'doing', assignee: 'ana', due: '2026-03-31', priority: 'high', tags: ['a'], links: [{ url: 'https://x.test', title: 'X' }], created: '2026-01-01T00:00:00.000Z', updated: '2026-01-02T00:00:00.000Z', body: 'Notes\n\n- one', file: 'w.md', scope: 'project', extra: {}, hash: '' });
 
   it('round-trips and is stable (parse → serialize → parse → serialize is the same text)', () => {
     const once = serializeTask(base);
