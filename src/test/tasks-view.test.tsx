@@ -31,6 +31,7 @@ const api = {
   reject: vi.fn(async () => true),
   save: vi.fn(),
   delete: vi.fn(),
+  importTodos: vi.fn(),
   onChanged: vi.fn(() => () => undefined),
 };
 
@@ -318,5 +319,22 @@ describe('my tasks, structure and reminders', () => {
     await waitFor(() => expect(api.save).toHaveBeenCalled());
     const req = api.save.mock.calls[0][0];
     expect(req.fields).toMatchObject({ remind: '2030-01-02T08:15', addComment: 'looks good', commentBy: 'ana' });
+  });
+});
+
+describe('importing to-dos', () => {
+  it('reports what was imported, and says so when there was nothing new', async () => {
+    api.importTodos.mockResolvedValueOnce({ ok: true, imported: 3, skipped: 1 }).mockResolvedValueOnce({ ok: true, imported: 0, skipped: 3 });
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Import to-dos/ }));
+    expect((await screen.findByRole('status')).textContent).toMatch(/Imported 3 to-dos as tasks \(1 skipped\)/);
+    fireEvent.click(screen.getByRole('button', { name: /Import to-dos/ }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Nothing new to import/));
+  });
+  it('shows an error from the main process', async () => {
+    api.importTodos.mockResolvedValueOnce({ ok: false, error: 'The to-do list could not be read.' });
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Import to-dos/ }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/could not be read/);
   });
 });

@@ -1,5 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron';
 import * as fs from 'node:fs';
+import * as fsp from 'node:fs/promises';
+import * as path from 'node:path';
 import { z } from 'zod';
 import type { ApplyResult, Proposal, Task, TaskProblem } from '../../shared/tasks';
 import { taskService } from './index';
@@ -102,6 +104,21 @@ export function registerTaskIpc(getDirs: () => TaskDirs) {
     const parsed = saveRequest.safeParse(raw);
     if (!parsed.success) return { ok: false, error: 'Invalid task data.' };
     const result = await taskService.userSave(getDirs(), parsed.data);
+    broadcast();
+    return result;
+  });
+
+  ipcMain.handle('tasks:importTodos', async () => {
+    const dirs = getDirs();
+    if (!dirs.project) return { ok: false, error: 'No project is open.' };
+    let todos: unknown = [];
+    try {
+      todos = JSON.parse(await fsp.readFile(path.join(path.dirname(dirs.project), 'todos.json'), 'utf-8'));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') return { ok: false, error: 'The to-do list could not be read.' };
+    }
+    await fsp.mkdir(dirs.project, { recursive: true });
+    const result = await taskService.importTodos(dirs, todos);
     broadcast();
     return result;
   });

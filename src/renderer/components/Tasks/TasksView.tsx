@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { Kanban, MagnifyingGlass, Plus, Tray, WarningCircle, X } from '@phosphor-icons/react';
+import { DownloadSimple, Kanban, MagnifyingGlass, Plus, Tray, WarningCircle, X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -33,6 +33,7 @@ export function TasksView({ onClose }: TasksViewProps) {
   const [showProposals, setShowProposals] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [today] = useState(() => format(new Date(), 'yyyy-MM-dd'));
 
   useEffect(() => {
@@ -59,6 +60,18 @@ export function TasksView({ onClose }: TasksViewProps) {
     }
   }
 
+  async function importTodos() {
+    setMoveError(null);
+    setNotice(null);
+    try {
+      const result = await window.appAPI.tasks.importTodos();
+      if (!result.ok) setMoveError(result.error);
+      else setNotice(result.imported === 0 ? 'Nothing new to import: every to-do is already a task.' : `Imported ${result.imported} to-do${result.imported === 1 ? '' : 's'} as tasks${result.skipped ? ` (${result.skipped} skipped)` : ''}. Your to-do list was not changed.`);
+    } catch (err) {
+      setMoveError(err instanceof Error ? err.message : 'Could not import the to-dos.');
+    }
+  }
+
   const noFolders = loaded && !scopes.project && !scopes.team;
 
   return (
@@ -74,6 +87,11 @@ export function TasksView({ onClose }: TasksViewProps) {
             Proposals
             {proposals.length > 0 && <span className="rounded-full bg-primary-foreground/25 px-1.5 text-[10px]" aria-label={`${proposals.length} waiting`}>{proposals.length}</span>}
           </Button>
+          {scopes.project && (
+            <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" title="Copy this project's to-dos into tasks so agents can propose changes to them" onClick={() => void importTodos()}>
+              <DownloadSimple size={14} /> Import to-dos
+            </Button>
+          )}
           <Button size="sm" className="h-7 gap-1 text-xs" disabled={noFolders} onClick={() => setEditing({ defaults: { scope: scopes.project ? 'project' : 'team' } })}>
             <Plus size={14} /> New task
           </Button>
@@ -151,6 +169,13 @@ export function TasksView({ onClose }: TasksViewProps) {
               {problems.map((p) => <li key={`${p.scope}:${p.file}`}><span className="font-mono text-foreground">{p.file}</span>: {p.error}</li>)}
             </ul>
           )}
+        </div>
+      )}
+
+      {notice && (
+        <div role="status" className="flex items-center gap-2 border-b border-border bg-primary/10 px-4 py-2 text-xs text-foreground">
+          <span className="flex-1">{notice}</span>
+          <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => setNotice(null)}>Dismiss</Button>
         </div>
       )}
 

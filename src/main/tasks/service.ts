@@ -19,7 +19,8 @@ import type {
   TaskProblem,
   TaskScope,
 } from '../../shared/tasks';
-import { serializeTask, validateTaskInput, type TaskInput } from './task-file';
+import { isSafeExternalUrl } from '../../shared/url';
+import { DATE_PATTERN, serializeTask, validateTaskInput, type TaskInput } from './task-file';
 import {
   dirFor,
   hashContent,
@@ -432,6 +433,49 @@ export class TaskService {
     });
     await writeNewFile(taskPath(dir, next.file), serializeTask(next));
     return next;
+  }
+
+  // ── bringing the old to-do list over ────────────────────
+
+  /**
+   * Copy to-dos from todos.json into task files. Ids are kept, so an agent that
+   * knows a to-do's id can now propose changes to the matching task. Existing
+   * tasks are never overwritten, and todos.json itself is left alone.
+   */
+  async importTodos(dirs: TaskDirs, todos: unknown): Promise<Result<{ imported: number; skipped: number }>> {
+    const dir = dirFor(dirs, 'project');
+    if (!dir) return fail('No project is open.');
+    if (!Array.isArray(todos)) return fail('The to-do list could not be read.');
+    const existing = new Set((await listTasksIn(dir, 'project')).tasks.map((t) => t.id));
+    const statusOf = (s: unknown) => (s === 'done' ? 'done' : s === 'blocked' ? 'blocked' : 'todo');
+    const text = (v: unknown) => (typeof v === 'string' ? v : '');
+    let imported = 0;
+    let skipped = 0;
+    for (const raw of todos) {
+      const t = (raw ?? {}) as Record<string, unknown>;
+      const id = text(t.id).trim();
+      const title = text(t.title).trim().slice(0, 300);
+      if (!id || !title || existing.has(id) || /[\r\n]/.test(id)) {
+        skipped++;
+        continue;
+      }
+      const links = (Array.isArray(t.links) ? t.links : []).filter((l): l is { url: string; title?: string } => typeof l?.url === 'string' && isSafeExternalUrl(l.url)).map((l) => ({ url: l.url, ...(typeof l.title === 'string' && l.title && !/[\r\n]/.test(l.title) ? { title: l.title } : {}) }));
+      const due = text(t.dueDate).slice(0, 10);
+      const created = text(t.createdOn) || this.stamp();
+      const status = statusOf(t.status);
+      const updated = text(t.updatedOn) || created;
+      const task = blankTask({
+        id, title, status, scope: 'project', body: text(t.description), due: DATE_PATTERN.test(due) ? due : '', links,
+        created, updated, completed: status === 'done' ? updated : '', file: newTaskFileName(title, id),
+      });
+      try {
+        await writeNewFile(taskPath(dir, task.file), serializeTask(task));
+        imported++;
+      } catch {
+        skipped++;
+      }
+    }
+    return { ok: true, imported, skipped };
   }
 
   // ── the user's own edits from the board ─────────────────

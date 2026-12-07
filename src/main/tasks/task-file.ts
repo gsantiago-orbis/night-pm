@@ -206,7 +206,7 @@ export function validateTaskInput(input: TaskInput): string | null {
   if (input.status !== undefined && !(TASK_STATUSES as readonly string[]).includes(input.status)) return `Status must be one of: ${TASK_STATUSES.join(', ')}.`;
   if (input.priority !== undefined && input.priority !== '' && !(TASK_PRIORITIES as readonly string[]).includes(input.priority)) return `Priority must be one of: ${TASK_PRIORITIES.join(', ')}.`;
   if (input.due !== undefined && input.due !== '' && !DATE_PATTERN.test(input.due)) return 'Due date must look like 2026-03-31.';
-  if (input.remind !== undefined && input.remind !== '' && !DATE_PATTERN.test(input.remind)) return 'Reminder must look like 2026-03-31T09:00.';
+  if (input.remind !== undefined && input.remind !== '' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.remind)) return 'Reminder must look like 2026-03-31T09:00.';
   if (input.repeat !== undefined && input.repeat !== '' && !(TASK_REPEATS as readonly string[]).includes(input.repeat)) return `Repeat must be one of: ${TASK_REPEATS.join(', ')}.`;
   if (input.parent !== undefined && (input.parent.length > 200 || /[\r\n]/.test(input.parent))) return 'Parent must be a task id.';
   if ((input.blockedBy ?? []).length > 50 || (input.blockedBy ?? []).some((id) => !id.trim() || id.length > 200 || /[\r\n,]/.test(id))) return 'blockedBy must be a list of up to 50 task ids.';

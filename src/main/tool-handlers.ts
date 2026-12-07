@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { readJsonFile, readTextFile, writeJsonFile } from './file-io';
 import { BRAND } from '../brand';
 import { isProjectDirectory } from './utils';
-import { resolveTaskDirs } from './tasks';
+import { resolveTaskDirs, taskService } from './tasks';
 import type { TaskDirs } from './tasks/task-store';
 import { taskTools } from './tasks/mcp-tools';
 import { isSafeExternalUrl } from '../shared/url';
@@ -216,6 +216,16 @@ export function cleanTodoLinks(links: TodoLink[] | undefined): { links?: TodoLin
   return { links: out };
 }
 
+const NOT_APPLIED_TODO = 'Nothing has been changed yet: the user must review and apply it in FalconPM (Tasks → Proposals).';
+const TODO_TO_TASK = { created: 'todo', blocked: 'blocked', done: 'done' } as const;
+const TASK_TO_TODO = { todo: 'created', doing: 'created', blocked: 'blocked', done: 'done' } as const;
+const NOT_IMPORTED = 'No task with this id. If it is an older to-do, ask the user to open Tasks and choose "Import to-dos" first.';
+
+/**
+ * To-dos used to be edited straight in todos.json by agents. They now go through the same
+ * gate as tasks: these tools only create proposals, and read from the task files. To-dos that
+ * have not been imported yet are still listed (marked imported: false) but cannot be changed.
+ */
 export async function todoListTasks(
   ctx: McpContext,
   args: {
@@ -224,21 +234,28 @@ export async function todoListTasks(
     endDate?: string;
   },
 ): Promise<ToolResult> {
-  let todos = await readJsonFile<Record<string, unknown>>(
-    ctx.paths.todoFile,
-  );
+  const { tasks } = await taskService.list(ctx.taskDirs);
+  const legacy = (await readJsonFile<Record<string, unknown>>(ctx.paths.todoFile)).filter((t) => !tasks.some((k) => k.id === t.id));
+  let todos: Array<Record<string, unknown>> = [
+    ...tasks.filter((t) => t.scope === 'project').map((t) => ({
+      id: t.id, title: t.title, description: t.body, dueDate: t.due, createdOn: t.created, updatedOn: t.updated,
+      status: TASK_TO_TODO[t.status], taskStatus: t.status, ...(t.links.length ? { links: t.links } : {}), imported: true,
+    })),
+    ...legacy.map((t) => ({ ...t, imported: false })),
+  ];
   if (args.status) todos = todos.filter((t) => t.status === args.status);
   const { startDate, endDate } = args;
-  if (startDate)
-    todos = todos.filter(
-      (t) => typeof t.dueDate === 'string' && t.dueDate >= startDate,
-    );
-  if (endDate)
-    todos = todos.filter(
-      (t) => typeof t.dueDate === 'string' && t.dueDate <= endDate,
-    );
+  if (startDate) todos = todos.filter((t) => typeof t.dueDate === 'string' && t.dueDate >= startDate);
+  if (endDate) todos = todos.filter((t) => typeof t.dueDate === 'string' && t.dueDate <= endDate);
   return ok(JSON.stringify(todos, null, 2));
 }
+
+function todoProposed(result: Awaited<ReturnType<typeof taskService.proposeCreate>>): ToolResult {
+  if (!result.ok) return err(result.error);
+  return ok(`Proposal ${result.proposal.id} created: ${result.proposal.summary}. ${NOT_APPLIED_TODO}`);
+}
+
+const asClient = (ctx: McpContext) => ctx.clientName || 'agent';
 
 export async function todoAddTask(
   ctx: McpContext,
@@ -250,23 +267,14 @@ export async function todoAddTask(
     links?: TodoLink[];
   },
 ): Promise<ToolResult> {
-  const cleaned = cleanTodoLinks(args.links);
-  if (cleaned.error) return err(cleaned.error);
-  const todos = await readJsonFile(ctx.paths.todoFile);
-  const now = new Date().toISOString();
-  const id = uuidv4();
-  todos.push({
-    id,
-    title: args.title,
-    description: args.description ?? '',
-    dueDate: args.dueDate ?? '',
-    createdOn: now,
-    updatedOn: now,
-    status: args.status ?? 'created',
-    ...(cleaned.links?.length ? { links: cleaned.links } : {}),
-  });
-  await writeJsonFile(ctx.paths.todoFile, todos);
-  return ok(`Task "${args.title}" added (ID: ${id})`);
+  return todoProposed(
+    await taskService.proposeCreate(
+      ctx.taskDirs,
+      'project',
+      { title: args.title, body: args.description ?? '', due: args.dueDate ?? '', status: TODO_TO_TASK[args.status ?? 'created'], ...(args.links ? { links: args.links } : {}) },
+      asClient(ctx),
+    ),
+  );
 }
 
 export async function todoUpdateTask(
@@ -280,40 +288,25 @@ export async function todoUpdateTask(
     links?: TodoLink[];
   },
 ): Promise<ToolResult> {
-  const cleaned = cleanTodoLinks(args.links);
-  if (cleaned.error) return err(cleaned.error);
-  const todos = await readJsonFile<Record<string, unknown>>(
-    ctx.paths.todoFile,
-  );
-  const idx = todos.findIndex((t) => t.id === args.id);
-  if (idx === -1) return err(`Task ${args.id} not found`);
-  const clean = Object.fromEntries(
-    Object.entries(args).filter(
-      ([, v]) => v !== undefined && (v as string) !== 'id',
-    ),
-  );
-  delete clean.id;
-  if (cleaned.links) clean.links = cleaned.links;
-  todos[idx] = {
-    ...todos[idx],
-    ...clean,
-    updatedOn: new Date().toISOString(),
+  const found = await taskService.locate(ctx.taskDirs, args.id, 'project');
+  if (!found.ok) return err(NOT_IMPORTED);
+  const patch = {
+    ...(args.title !== undefined ? { title: args.title } : {}),
+    ...(args.description !== undefined ? { body: args.description } : {}),
+    ...(args.dueDate !== undefined ? { due: args.dueDate } : {}),
+    ...(args.status !== undefined ? { status: TODO_TO_TASK[args.status] } : {}),
+    ...(args.links !== undefined ? { links: args.links } : {}),
   };
-  await writeJsonFile(ctx.paths.todoFile, todos);
-  return ok(`Task "${todos[idx].title}" updated`);
+  return todoProposed(await taskService.proposeUpdate(ctx.taskDirs, args.id, 'project', patch, asClient(ctx)));
 }
 
 export async function todoDeleteTask(
   ctx: McpContext,
   args: { id: string },
 ): Promise<ToolResult> {
-  const todos = await readJsonFile<Record<string, unknown>>(
-    ctx.paths.todoFile,
-  );
-  const filtered = todos.filter((t) => t.id !== args.id);
-  if (filtered.length === todos.length) return err(`Task ${args.id} not found`);
-  await writeJsonFile(ctx.paths.todoFile, filtered);
-  return ok('Task deleted');
+  const found = await taskService.locate(ctx.taskDirs, args.id, 'project');
+  if (!found.ok) return err(NOT_IMPORTED);
+  return todoProposed(await taskService.proposeDelete(ctx.taskDirs, args.id, 'project', asClient(ctx)));
 }
 
 // ─── Contact handlers ─────────────────────────────────────────────────────
@@ -743,7 +736,7 @@ const toolsImpl = {
     handler: requireProject(calendarDeleteEvent),
   },
   todo_list_tasks: {
-    description: 'List tasks, optionally filter by status and/or date range',
+    description: 'List to-dos (task files plus any older to-dos not yet imported), optionally filter by status and/or date range. Read-only.',
     schema:   {
       status: z.enum(['created', 'blocked', 'done']).optional().describe('Filter by status'),
       startDate: z.string().optional().describe('Only tasks with dueDate >= this ISO date (inclusive)'),
@@ -752,7 +745,7 @@ const toolsImpl = {
     handler: requireProject(todoListTasks),
   },
   todo_add_task: {
-    description: 'Add a new task',
+    description: `Propose a new to-do. Creates a task proposal the user must approve; nothing is added until they apply it. ${NOT_APPLIED_TODO}`,
     schema: {
       title: z.string().describe('Task title'),
       description: z.string().optional().default('').describe('Description'),
@@ -763,7 +756,7 @@ const toolsImpl = {
     handler: requireProject(todoAddTask),
   },
   todo_update_task: {
-    description: 'Update an existing task',
+    description: `Propose changes to a to-do (it must have been imported into Tasks). Nothing changes until the user applies it. ${NOT_APPLIED_TODO}`,
     schema: {
       id: z.string().describe('Task ID'),
       title: z.string().optional().describe('New title'),
@@ -775,7 +768,7 @@ const toolsImpl = {
     handler: requireProject(todoUpdateTask),
   },
   todo_delete_task: {
-    description: 'Delete a task',
+    description: `Propose deleting a to-do. The user must approve and confirm twice. ${NOT_APPLIED_TODO}`,
     schema: { id: z.string().describe('Task ID') },
     handler: requireProject(todoDeleteTask),
   },

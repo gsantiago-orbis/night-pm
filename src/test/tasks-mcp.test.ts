@@ -128,30 +128,77 @@ describe('proposing', () => {
   });
 });
 
-describe('links on to-dos (todo_add_task / todo_update_task)', () => {
-  const readTodos = async () => JSON.parse(await fs.readFile(path.join(project, 'todos.json'), 'utf-8')) as Array<{ id: string; links?: Array<{ url: string; title?: string }> }>;
-  it('stores attached links, drops duplicates, and keeps them on later updates that do not mention links', async () => {
-    const add = await call('todo_add_task', { title: 'Call vendor', links: [{ url: 'https://sp.test/a', title: 'Contract' }, { url: 'https://sp.test/a' }, { url: 'mailto:v@x.test' }] });
+describe('legacy to-do tools go through the gate', () => {
+  const todosFile = () => path.join(project, 'todos.json');
+  const taskFiles = () => fs.readdir(path.join(project, 'tasks'));
+  const apply = async () => { const [p] = taskService.listProposals(); return taskService.apply(p.id); };
+
+  it('todo_add_task only proposes; applying writes a task with the links, dropping duplicates', async () => {
+    const add = await call('todo_add_task', { title: 'Call vendor', description: 'Ask about renewal', dueDate: '2026-04-01', links: [{ url: 'https://sp.test/a', title: 'Contract' }, { url: 'mailto:v@x.test' }] });
     expect(add.isError).toBe(false);
-    const [todo] = await readTodos();
-    expect(todo.links).toEqual([{ url: 'https://sp.test/a', title: 'Contract' }, { url: 'mailto:v@x.test' }]);
-    await call('todo_update_task', { id: todo.id, title: 'Call the vendor' });
-    expect((await readTodos())[0].links).toHaveLength(2);
+    expect(add.text).toMatch(/Nothing has been changed yet/);
+    expect(await taskFiles()).toEqual([]);
+    await expect(fs.readFile(todosFile(), 'utf-8')).rejects.toThrow();
+    expect((await apply()).ok).toBe(true);
+    const text = await fs.readFile(path.join(project, 'tasks', (await taskFiles())[0]), 'utf-8');
+    expect(text).toContain('title: Call vendor');
+    expect(text).toContain('due: 2026-04-01');
+    expect(text).toContain('Ask about renewal');
+    expect(text).toContain('url: https://sp.test/a');
   });
-  it('update replaces the whole list, and an empty list clears it', async () => {
-    await call('todo_add_task', { title: 'x', links: [{ url: 'https://a.test' }] });
-    const [{ id }] = await readTodos();
-    await call('todo_update_task', { id, links: [{ url: 'https://b.test' }] });
-    expect((await readTodos())[0].links).toEqual([{ url: 'https://b.test' }]);
-    await call('todo_update_task', { id, links: [] });
-    expect((await readTodos())[0].links).toEqual([]);
+  it('update and delete need an imported task, and then only propose', async () => {
+    await fs.writeFile(todosFile(), JSON.stringify([{ id: 'T1', title: 'Old', description: '', dueDate: '', createdOn: 'a', updatedOn: 'b', status: 'created' }]));
+    const missing = await call('todo_update_task', { id: 'T1', status: 'done' });
+    expect(missing).toMatchObject({ isError: true, text: expect.stringMatching(/Import to-dos/) });
+    expect((await call('todo_delete_task', { id: 'T1' })).isError).toBe(true);
+    const imported = await taskService.importTodos({ project: path.join(project, 'tasks'), team: null }, JSON.parse(await fs.readFile(todosFile(), 'utf-8')));
+    expect(imported).toMatchObject({ ok: true, imported: 1 });
+    const before = await fs.readFile(path.join(project, 'tasks', (await taskFiles())[0]), 'utf-8');
+    expect((await call('todo_update_task', { id: 'T1', status: 'done', links: [{ url: 'https://b.test' }] })).isError).toBe(false);
+    expect((await call('todo_delete_task', { id: 'T1' })).isError).toBe(false);
+    expect(await fs.readFile(path.join(project, 'tasks', (await taskFiles())[0]), 'utf-8')).toBe(before);
+    expect(taskService.listProposals()).toHaveLength(2);
   });
-  it.each(['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'ftp://x.test'])('refuses %s and writes nothing', async (url) => {
+  it.each(['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'ftp://x.test'])('refuses %s', async (url) => {
     expect(await call('todo_add_task', { title: 'x', links: [{ url }] })).toMatchObject({ isError: true, text: expect.stringMatching(/not allowed/) });
-    await expect(fs.readFile(path.join(project, 'todos.json'), 'utf-8')).rejects.toThrow();
-    await call('todo_add_task', { title: 'ok' });
-    const [{ id }] = await readTodos();
-    expect((await call('todo_update_task', { id, links: [{ url }] })).isError).toBe(true);
-    expect((await readTodos())[0].links).toBeUndefined();
+    expect(taskService.listProposals()).toEqual([]);
   });
+  it('todo_list_tasks shows tasks plus not-yet-imported to-dos, mapped to the old status words', async () => {
+    await writeTask(path.join(project, 'tasks'), 'a.md', 'id: A\ntitle: New style\nstatus: doing\ndue: 2026-04-02');
+    await fs.writeFile(todosFile(), JSON.stringify([{ id: 'Z', title: 'Legacy', dueDate: '2026-04-03', status: 'created' }, { id: 'A', title: 'dup', status: 'created' }]));
+    const list = JSON.parse((await call('todo_list_tasks')).text) as Array<{ id: string; status: string; imported: boolean }>;
+    expect(list.map((t) => [t.id, t.status, t.imported])).toEqual([['A', 'created', true], ['Z', 'created', false]]);
+    const dated = JSON.parse((await call('todo_list_tasks', { endDate: '2026-04-02' })).text);
+    expect(dated.map((t: { id: string }) => t.id)).toEqual(['A']);
+  });
+});
+
+describe('importing to-dos into tasks', () => {
+  const dirs = () => ({ project: path.join(project, 'tasks'), team: null });
+  it('keeps ids, maps fields, skips existing ids and unusable rows, and is repeatable', async () => {
+    const todos = [
+      { id: 'a', title: 'First', description: 'notes', dueDate: '2026-05-01T00:00:00.000Z', createdOn: '2026-01-01T00:00:00.000Z', updatedOn: '2026-02-01T00:00:00.000Z', status: 'done', links: [{ url: 'https://ok.test', title: 'OK' }, { url: 'javascript:x' }] },
+      { id: 'b', title: 'Second', status: 'blocked' },
+      { id: 'c', title: '' }, { title: 'no id' }, null, 'junk',
+    ];
+    expect(await taskService.importTodos(dirs(), todos)).toEqual({ ok: true, imported: 2, skipped: 4 });
+    const { tasks } = await taskService.list(dirs());
+    const a = tasks.find((t) => t.id === 'a')!;
+    expect(a).toMatchObject({ title: 'First', body: 'notes', due: '2026-05-01', status: 'done', created: '2026-01-01T00:00:00.000Z', completed: '2026-02-01T00:00:00.000Z', links: [{ url: 'https://ok.test', title: 'OK' }] });
+    expect(tasks.find((t) => t.id === 'b')!.status).toBe('blocked');
+    expect(await taskService.importTodos(dirs(), todos)).toEqual({ ok: true, imported: 0, skipped: 6 });
+    expect((await taskFiles()).length).toBe(2);
+  });
+  it('never overwrites an existing task with the same id', async () => {
+    await writeTask(path.join(project, 'tasks'), 'x.md', 'id: a\ntitle: Mine now\nstatus: doing');
+    await taskService.importTodos(dirs(), [{ id: 'a', title: 'Old', status: 'created' }]);
+    const { tasks } = await taskService.list(dirs());
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].title).toBe('Mine now');
+  });
+  it('fails clearly without a project or with bad input', async () => {
+    expect((await taskService.importTodos({ project: null, team: null }, [])).ok).toBe(false);
+    expect((await taskService.importTodos(dirs(), { not: 'a list' })).ok).toBe(false);
+  });
+  const taskFiles = () => fs.readdir(path.join(project, 'tasks'));
 });

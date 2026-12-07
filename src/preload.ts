@@ -93,6 +93,7 @@ contextBridge.exposeInMainWorld("appAPI", {
     reject: (id: string) => ipcRenderer.invoke("tasks:reject", id),
     save: (req: unknown) => ipcRenderer.invoke("tasks:save", req),
     delete: (req: unknown, confirmDelete: boolean) => ipcRenderer.invoke("tasks:delete", req, confirmDelete),
+    importTodos: () => ipcRenderer.invoke("tasks:importTodos"),
     onChanged: (callback: () => void) => {
       const handler = () => callback();
       ipcRenderer.on("tasks:changed", handler);

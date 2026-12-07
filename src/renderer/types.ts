@@ -221,6 +221,8 @@ export interface TasksAPI {
   reject: (id: string) => Promise<boolean>;
   save: (req: TaskSaveRequest) => Promise<{ ok: true; task: Task } | { ok: false; error: string }>;
   delete: (req: TaskDeleteRequest, confirmDelete: boolean) => Promise<{ ok: boolean; error?: string }>;
+  /** Copy to-dos from todos.json into task files (same ids; nothing is overwritten or removed). */
+  importTodos: () => Promise<{ ok: true; imported: number; skipped: number } | { ok: false; error: string }>;
   /** Fires when task files or pending proposals change. Returns an unsubscribe function. */
   onChanged: (callback: () => void) => () => void;
   /** Fires when the user clicks a reminder notification. */
