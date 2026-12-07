@@ -156,6 +156,9 @@ export interface AppSettings {
   selectedProjectPath: string;
   /** Shared folder for team tasks. Empty = not configured. */
   teamTasksFolder: string;
+  myName: string;
+  remindersEnabled: boolean;
+  reminderHour: number;
   theme: 'light' | 'dark';
 }
 
@@ -220,11 +223,15 @@ export interface TasksAPI {
   delete: (req: TaskDeleteRequest, confirmDelete: boolean) => Promise<{ ok: boolean; error?: string }>;
   /** Fires when task files or pending proposals change. Returns an unsubscribe function. */
   onChanged: (callback: () => void) => () => void;
+  /** Fires when the user clicks a reminder notification. */
+  onOpen: (callback: () => void) => () => void;
 }
 
 export interface TaskFields {
   title?: string; status?: string; assignee?: string; due?: string; priority?: string;
   tags?: string[]; links?: TaskLink[]; addLinks?: TaskLink[]; removeLinks?: string[]; body?: string;
+  remind?: string; repeat?: string; parent?: string; blockedBy?: string[]; rank?: number | null;
+  addComment?: string; commentBy?: string;
 }
 export interface TaskSaveRequest { scope: TaskScope; id?: string; expectedHash?: string; fields: TaskFields }
 export interface TaskDeleteRequest { scope: TaskScope; id: string; expectedHash?: string }

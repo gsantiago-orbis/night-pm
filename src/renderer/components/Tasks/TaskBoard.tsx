@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { STATUS_LABELS, TASK_STATUSES, UNASSIGNED, groupByAssignee, groupByStatus, type Task, type TaskStatus } from '../../../shared/tasks';
+import { STATUS_LABELS, TASK_STATUSES, UNASSIGNED, groupByAssignee, groupByStatus, openDependencies, subtaskProgress, type Task, type TaskStatus } from '../../../shared/tasks';
 import { TaskCard } from './TaskCard';
 
 export type GroupBy = 'status' | 'member';
@@ -10,6 +10,8 @@ export type Move = { status: TaskStatus } | { assignee: string };
 
 interface TaskBoardProps {
   tasks: Task[];
+  /** Every task, including ones filtered out, so progress and dependencies stay correct. */
+  allTasks?: Task[];
   groupBy: GroupBy;
   showDone: boolean;
   today: string;
@@ -45,7 +47,7 @@ function buildColumns(tasks: Task[], groupBy: GroupBy, showDone: boolean): Colum
   }));
 }
 
-export function TaskBoard({ tasks, groupBy, showDone, today, onOpen, onMove }: TaskBoardProps) {
+export function TaskBoard({ tasks, allTasks = tasks, groupBy, showDone, today, onOpen, onMove }: TaskBoardProps) {
   const [dragging, setDragging] = useState<Task | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const columns = buildColumns(tasks, groupBy, showDone);
@@ -87,6 +89,8 @@ export function TaskBoard({ tasks, groupBy, showDone, today, onOpen, onMove }: T
                 task={task}
                 today={today}
                 show={groupBy === 'status' ? 'assignee' : 'status'}
+                progress={subtaskProgress(task, allTasks)}
+                waitingFor={task.status === 'done' ? 0 : openDependencies(task, allTasks).length}
                 onOpen={onOpen}
                 onDragStart={setDragging}
               />

@@ -34,6 +34,8 @@ const api = {
   onChanged: vi.fn(() => () => undefined),
 };
 
+const settings = { get: vi.fn() };
+
 function setup(opts: { tasks?: Task[]; proposals?: Proposal[]; dirs?: { project: string | null; team: string | null }; problems?: Array<{ file: string; scope: 'project' | 'team'; error: string }> } = {}) {
   api.list.mockResolvedValue({ tasks: opts.tasks ?? TASKS, problems: opts.problems ?? [], dirs: opts.dirs ?? { project: '/p/tasks', team: '/team' } });
   api.proposals.mockResolvedValue(opts.proposals ?? []);
@@ -47,7 +49,8 @@ beforeEach(() => {
   api.save.mockResolvedValue({ ok: true, task: TASKS[0] });
   api.delete.mockResolvedValue({ ok: true });
   api.apply.mockResolvedValue({ ok: true, commit: { status: 'committed', sha: 'abc1234' } });
-  (window as unknown as { appAPI: unknown }).appAPI = { tasks: api };
+  settings.get.mockResolvedValue({ myName: 'ana' });
+  (window as unknown as { appAPI: unknown }).appAPI = { tasks: api, settings };
 });
 afterEach(cleanup);
 
@@ -278,4 +281,42 @@ describe('describeResult', () => {
     [{ ok: true }, /^Applied\.$/],
     [{ ok: false, error: 'nope' }, /^nope$/],
   ])('%j', (result, expected) => expect(describeResult(result)).toMatch(expected));
+});
+
+describe('my tasks, structure and reminders', () => {
+  it('Mine shows only the tasks assigned to the identity from Settings', async () => {
+    setup();
+    await screen.findByRole('listitem', { name: 'Ana' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Mine' }));
+    await waitFor(() => expect(screen.getAllByRole('listitem').map((c) => c.getAttribute('aria-label'))).toEqual(['Ana']));
+    fireEvent.click(screen.getByRole('button', { name: 'Mine' }));
+    expect(screen.getAllByRole('listitem').length).toBe(3);
+  });
+  it('Mine is unavailable until a name is set', async () => {
+    settings.get.mockResolvedValue({ myName: '' });
+    setup();
+    await screen.findByRole('listitem', { name: 'Ana' });
+    expect((screen.getByRole('button', { name: 'Mine' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('cards show subtask progress, what a task waits for, its reminder and repeat', async () => {
+    const parent = task({ title: 'Launch', assignee: 'Ana', repeat: 'weekly', remind: '2030-05-06T09:00' });
+    const kids = [task({ title: 'k1', assignee: 'Ana', parent: 'Launch', status: 'done' }), task({ title: 'k2', assignee: 'Ana', parent: 'Launch', blockedBy: ['Launch'] })];
+    setup({ tasks: [parent, ...kids] });
+    const card = (await screen.findByText('Launch')).closest('button')!;
+    expect(within(card).getByTitle('1 of 2 subtasks done')).toBeTruthy();
+    expect(within(card).getByTitle('Repeats weekly')).toBeTruthy();
+    expect(within(card).getByTitle('Reminder 2030-05-06 09:00')).toBeTruthy();
+    const k2 = screen.getByText('k2').closest('button')!;
+    expect(within(k2).getByText('waits for 1')).toBeTruthy();
+  });
+  it('saves reminder, repeat and a comment (as me) from the editor', async () => {
+    setup();
+    fireEvent.click((await screen.findByText('Write spec')).closest('button')!);
+    fireEvent.change(await screen.findByLabelText('Remind me'), { target: { value: '2030-01-02T08:15' } });
+    fireEvent.change(screen.getByPlaceholderText(/Add a comment/), { target: { value: '  looks good  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.save).toHaveBeenCalled());
+    const req = api.save.mock.calls[0][0];
+    expect(req.fields).toMatchObject({ remind: '2030-01-02T08:15', addComment: 'looks good', commentBy: 'ana' });
+  });
 });

@@ -1,4 +1,4 @@
-import { CalendarBlank, Link as LinkIcon, WarningCircle } from '@phosphor-icons/react';
+import { ArrowsClockwise, Bell, CalendarBlank, Hourglass, Link as LinkIcon, ListChecks, WarningCircle } from '@phosphor-icons/react';
 import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { STATUS_LABELS, initials, isOverdue, type Task } from '../../../shared/tasks';
@@ -16,6 +16,10 @@ interface TaskCardProps {
   today: string;
   /** Which secondary detail to show: who the task is for, or which status it is in. */
   show: 'assignee' | 'status';
+  /** Subtasks finished / total, when this task has any. */
+  progress?: { done: number; total: number };
+  /** How many tasks it still waits for. */
+  waitingFor?: number;
   onOpen: (task: Task) => void;
   onDragStart: (task: Task) => void;
 }
@@ -28,7 +32,7 @@ function dueLabel(due: string): string {
   }
 }
 
-export function TaskCard({ task, today, show, onOpen, onDragStart }: TaskCardProps) {
+export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, onDragStart }: TaskCardProps) {
   const overdue = isOverdue(task, today);
   return (
     <button
@@ -56,6 +60,30 @@ export function TaskCard({ task, today, show, onOpen, onDragStart }: TaskCardPro
           <span className={cn('inline-flex items-center gap-1', overdue && 'font-medium text-tone-red')} title={overdue ? 'Overdue' : 'Due date'}>
             {overdue ? <WarningCircle size={12} weight="fill" /> : <CalendarBlank size={12} />}
             {dueLabel(task.due)}
+          </span>
+        )}
+        {progress && progress.total > 0 && (
+          <span className="inline-flex items-center gap-1" title={`${progress.done} of ${progress.total} subtasks done`}>
+            <ListChecks size={12} />
+            {progress.done}/{progress.total}
+          </span>
+        )}
+        {waitingFor > 0 && (
+          <span className="inline-flex items-center gap-1 text-tone-yellow" title={`Waiting for ${waitingFor} unfinished task${waitingFor === 1 ? '' : 's'}`}>
+            <Hourglass size={12} />
+            waits for {waitingFor}
+          </span>
+        )}
+        {task.remind && task.status !== 'done' && (
+          <span className="inline-flex items-center gap-1" title={`Reminder ${task.remind.replace('T', ' ')}`}>
+            <Bell size={12} />
+            {task.remind.slice(5, 10)}
+          </span>
+        )}
+        {task.repeat && (
+          <span className="inline-flex items-center gap-1" title={`Repeats ${task.repeat}`}>
+            <ArrowsClockwise size={12} />
+            {task.repeat}
           </span>
         )}
         {task.links.length > 0 && (

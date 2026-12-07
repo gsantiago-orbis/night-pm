@@ -181,6 +181,8 @@ export interface TaskFilter {
   assignee?: string;
   query?: string;
   showDone?: boolean;
+  /** When set, only tasks assigned to one of these identities (see parseIdentities). */
+  mine?: string[];
 }
 
 /** Board filter: scope, member, free-text search over title, notes, tags, assignee and link text, and whether finished work shows. */
@@ -191,6 +193,7 @@ export function filterTasks(tasks: Task[], filter: TaskFilter): Task[] {
     if (!filter.showDone && t.status === 'done') return false;
     if (filter.scope && filter.scope !== 'all' && t.scope !== filter.scope) return false;
     if (who !== undefined && memberKey(t.assignee) !== who) return false;
+    if (filter.mine && !isMine(t, filter.mine)) return false;
     if (!query) return true;
     const haystack = [t.title, t.body, t.assignee, ...t.tags, ...t.links.flatMap((l) => [l.title ?? '', l.url])].join('\n').toLowerCase();
     return haystack.includes(query);

@@ -98,6 +98,12 @@ contextBridge.exposeInMainWorld("appAPI", {
       ipcRenderer.on("tasks:changed", handler);
       return () => { ipcRenderer.removeListener("tasks:changed", handler); };
     },
+    /** Fires when the user clicks a reminder notification. */
+    onOpen: (callback: () => void) => {
+      const handler = () => callback();
+      ipcRenderer.on("tasks:open", handler);
+      return () => { ipcRenderer.removeListener("tasks:open", handler); };
+    },
   },
   shell: {
     showItemInFolder: (filePath: string) => ipcRenderer.invoke("shell:showItemInFolder", filePath),

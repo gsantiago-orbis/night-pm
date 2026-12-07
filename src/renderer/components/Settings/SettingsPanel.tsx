@@ -24,6 +24,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   lastProjectPath: '',
   selectedProjectPath: '',
   teamTasksFolder: '',
+  myName: '',
+  remindersEnabled: true,
+  reminderHour: 9,
 };
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
@@ -236,6 +239,34 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
         <section>
           <h3 className="text-xs font-semibold text-primary uppercase tracking-wider mb-3">Team Tasks</h3>
+          <div className="mb-4 space-y-1.5">
+            <Label htmlFor="my-name">My name</Label>
+            <Input
+              id="my-name"
+              value={settings.myName}
+              onChange={(e) => update('myName', e.target.value)}
+              placeholder="Name as written in tasks; add aliases or an email, comma-separated"
+              className="text-xs"
+            />
+            <p className="text-[11px] text-muted-foreground">Used for the Mine filter on the board and for your reminders.</p>
+            <label className="flex items-center gap-2 pt-1 text-xs">
+              <input type="checkbox" checked={settings.remindersEnabled} onChange={(e) => update('remindersEnabled', e.target.checked)} />
+              Remind me about my tasks
+            </label>
+            <div className="flex items-center gap-2 text-xs">
+              <Label htmlFor="reminder-hour" className="font-normal">Due-today and overdue reminders at</Label>
+              <Input
+                id="reminder-hour"
+                type="number"
+                min={0}
+                max={23}
+                value={settings.reminderHour}
+                onChange={(e) => update('reminderHour', Math.min(23, Math.max(0, Math.floor(Number(e.target.value) || 0))))}
+                className="h-7 w-16 text-xs"
+              />
+              <span className="text-muted-foreground">h (24-hour clock, local time)</span>
+            </div>
+          </div>
           <div className="space-y-1.5">
             <Label>Shared task folder</Label>
             <div className="flex gap-1">

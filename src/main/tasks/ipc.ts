@@ -24,6 +24,13 @@ const fields = z
     addLinks: z.array(link).max(50).optional(),
     removeLinks: z.array(z.string().max(2000)).max(50).optional(),
     body: z.string().max(200_000).optional(),
+    remind: z.string().max(20).optional(),
+    repeat: z.string().max(20).optional(),
+    parent: z.string().max(200).optional(),
+    blockedBy: z.array(z.string().max(200)).max(50).optional(),
+    rank: z.number().finite().nullable().optional(),
+    addComment: z.string().max(5000).optional(),
+    commentBy: z.string().max(120).optional(),
   })
   .strict();
 const saveRequest = z.object({ scope, id: z.string().max(200).optional(), expectedHash: z.string().max(64).optional(), fields }).strict();

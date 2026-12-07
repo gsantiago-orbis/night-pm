@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { STATUS_LABELS, TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskPriority, type TaskScope, type TaskStatus } from '../../../shared/tasks';
+import { STATUS_LABELS, TASK_PRIORITIES, TASK_REPEATS, TASK_STATUSES, relationProblem, type Task, type TaskPriority, type TaskRepeat, type TaskScope, type TaskStatus } from '../../../shared/tasks';
 import { LinksField, useLinksDraft } from './LinksField';
 import { trashLabel } from '../../lib/platform';
 
@@ -20,18 +20,24 @@ interface TaskEditorProps {
   task?: Task;
   defaults?: NewTaskDefaults;
   members: string[];
+  /** Every task, for choosing a parent or dependencies. */
+  allTasks?: Task[];
+  /** The user's own name, recorded on comments they add. */
+  myName?: string;
   /** Folders that exist, so a new task can only go somewhere real. */
   scopes: { project: boolean; team: boolean };
   onClose: () => void;
 }
 
 const NO_PRIORITY = 'none';
+const NO_PARENT = 'none';
+const NO_REPEAT = 'none';
 
 function parseTags(text: string): string[] {
   return [...new Set(text.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean))];
 }
 
-export function TaskEditor({ task, defaults, members, scopes, onClose }: TaskEditorProps) {
+export function TaskEditor({ task, defaults, members, allTasks = [], myName = '', scopes, onClose }: TaskEditorProps) {
   const [title, setTitle] = useState(task?.title ?? '');
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? defaults?.status ?? 'todo');
   const [assignee, setAssignee] = useState(task?.assignee ?? defaults?.assignee ?? '');
@@ -39,11 +45,21 @@ export function TaskEditor({ task, defaults, members, scopes, onClose }: TaskEdi
   const [priority, setPriority] = useState<TaskPriority | ''>(task?.priority ?? '');
   const [tags, setTags] = useState((task?.tags ?? []).join(', '));
   const [body, setBody] = useState(task?.body ?? '');
+  const [remind, setRemind] = useState(task?.remind ?? '');
+  const [repeat, setRepeat] = useState<TaskRepeat | ''>(task?.repeat ?? '');
+  const [parent, setParent] = useState(task?.parent ?? '');
+  const [blockedBy, setBlockedBy] = useState<string[]>(task?.blockedBy ?? []);
+  const [comment, setComment] = useState('');
   const linksDraft = useLinksDraft(task?.links ?? []);
   const [scope, setScope] = useState<TaskScope>(task?.scope ?? defaults?.scope ?? (scopes.project ? 'project' : 'team'));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  // Only tasks from the same folder can be related, and never one that would make a loop.
+  const candidates = allTasks.filter((t) => t.scope === scope && t.id !== task?.id);
+  const parents = candidates.filter((t) => !task || !relationProblem(allTasks, task.id, [], t.id));
+  const dependencies = candidates.filter((t) => !task || !relationProblem(allTasks, task.id, [t.id], ''));
 
   async function save() {
     if (!title.trim()) {
@@ -59,7 +75,9 @@ export function TaskEditor({ task, defaults, members, scopes, onClose }: TaskEdi
         scope,
         id: task?.id,
         expectedHash: task?.hash,
-        fields: { title: title.trim(), status, assignee: assignee.trim(), due, priority, tags: parseTags(tags), links: finalLinks, body },
+        fields: { title: title.trim(), status, assignee: assignee.trim(), due, priority, tags: parseTags(tags), links: finalLinks, body, remind, repeat, parent, blockedBy,
+          ...(task && comment.trim() ? { addComment: comment.trim(), commentBy: myName.trim() || 'me' } : {}),
+        },
       });
       if (result.ok) onClose();
       else setError(result.error);
@@ -131,6 +149,53 @@ export function TaskEditor({ task, defaults, members, scopes, onClose }: TaskEdi
             </div>
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="task-remind">Remind me</Label>
+              <Input id="task-remind" type="datetime-local" value={remind} onChange={(e) => setRemind(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Repeats</Label>
+              <Select value={repeat || NO_REPEAT} onValueChange={(v) => setRepeat(v === NO_REPEAT ? '' : (v as TaskRepeat))}>
+                <SelectTrigger aria-label="Repeats"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_REPEAT}>Never</SelectItem>
+                  {TASK_REPEATS.map((r) => <SelectItem key={r} value={r}>{r[0].toUpperCase() + r.slice(1)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            {candidates.length > 0 && (
+              <div className="col-span-2 space-y-1.5">
+                <Label>Subtask of</Label>
+                <Select value={parent || NO_PARENT} onValueChange={(v) => setParent(v === NO_PARENT ? '' : v)}>
+                  <SelectTrigger aria-label="Subtask of"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_PARENT}>Not a subtask</SelectItem>
+                    {parents.map((t) => <SelectItem key={t.id} value={t.id}>{t.title}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+
+          {dependencies.length > 0 && (
+            <fieldset className="space-y-1.5">
+              <legend className="text-sm font-medium">Waits for</legend>
+              <div className="max-h-28 space-y-1 overflow-y-auto rounded-md border border-border p-2 text-xs">
+                {dependencies.map((t) => (
+                  <label key={t.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={blockedBy.includes(t.id)}
+                      onChange={(e) => setBlockedBy((cur) => (e.target.checked ? [...cur, t.id] : cur.filter((id) => id !== t.id)))}
+                    />
+                    <span className={t.status === 'done' ? 'text-muted-foreground line-through' : ''}>{t.title}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
           <div className="space-y-1.5">
             <Label htmlFor="task-tags">Tags <span className="font-normal text-muted-foreground">(comma separated)</span></Label>
             <Input id="task-tags" value={tags} onChange={(e) => setTags(e.target.value)} />
@@ -142,6 +207,24 @@ export function TaskEditor({ task, defaults, members, scopes, onClose }: TaskEdi
           </div>
 
           <LinksField draft={linksDraft} />
+
+          {task && (
+            <section className="space-y-1.5" aria-label="Comments">
+              <Label htmlFor="task-comment">Comments</Label>
+              {task.comments.length > 0 && (
+                <ul className="max-h-32 space-y-1.5 overflow-y-auto rounded-md border border-border p-2 text-xs">
+                  {task.comments.map((c, i) => (
+                    <li key={`${c.at}-${i}`}>
+                      <span className="font-medium text-foreground">{c.by || 'someone'}</span>
+                      <span className="text-muted-foreground"> · {c.at.slice(0, 16).replace('T', ' ')}</span>
+                      <p className="whitespace-pre-wrap text-foreground">{c.text}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Textarea id="task-comment" value={comment} onChange={(e) => setComment(e.target.value)} rows={2} placeholder="Add a comment (saved with the task)" />
+            </section>
+          )}
 
           {!task && scopes.project && scopes.team && (
             <fieldset className="space-y-1.5">

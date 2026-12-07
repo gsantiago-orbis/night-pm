@@ -1,18 +1,21 @@
-import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, Notification, shell } from 'electron';
 import started from 'electron-squirrel-startup';
 import { registerIpcHandlers } from './main/ipc-handlers';
 import { createMainWindow, getMainWindow, getThoughtsWindow, registerWindowIpc } from './main/windows';
 import { registerShortcuts, unregisterShortcuts } from './main/shortcuts';
 import { startConversation, sendFollowup, stopConversation, listSessions, getActiveProviderId } from './main/engine';
 import { getSetting, loadSettings, saveSettings } from './main/settings';
-import { configureTaskService, resolveTaskDirs } from './main/tasks';
+import { configureTaskService, resolveTaskDirs, taskService } from './main/tasks';
 import { registerTaskIpc } from './main/tasks/ipc';
+import { createReminderChecker } from './main/tasks/reminders';
+import * as nodePath from 'node:path';
 import { detectProviders } from './main/detect-providers';
 import { applyLoginPath } from './main/shell-path';
 import { trackThought, withActionRecording } from './main/thought-actions';
 import { isProjectDirectory, scanProjectTree } from './main/utils';
 import { startMcpHttpServer, stopMcpHttpServer, getStatus as getMcpStatus } from './main/mcp-http';
 import * as fsPromises from 'node:fs/promises';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { BRAND } from './brand';
 
@@ -65,6 +68,7 @@ app.on('ready', () => {
   registerWindowIpc();
   registerShortcuts();
   createMainWindow();
+  startReminders();
 
   const settings = await loadSettings();
   // A persisted selection that is no longer a project (e.g. saved before projects were validated) is dropped.
@@ -233,3 +237,44 @@ app.on('will-quit', () => {
   stopConversation('console');
   stopMcpHttpServer().catch((e) => console.error('[MCP HTTP] Error stopping:', e));
 });
+
+/** Desktop reminders for the user's own tasks: checked every minute and again whenever the board changes. */
+function startReminders() {
+  const stateFile = nodePath.join(app.getPath('userData'), 'reminder-state.json');
+  const checker = createReminderChecker({
+    listTasks: async () => (await taskService.list(resolveTaskDirs(activeProjectPath, getSetting('teamTasksFolder')))).tasks,
+    settings: () => ({ myName: getSetting('myName'), enabled: getSetting('remindersEnabled'), hour: getSetting('reminderHour') }),
+    notify: (title, body) => {
+      if (!Notification.isSupported()) return;
+      const n = new Notification({ title, body, silent: false });
+      n.on('click', () => {
+        const win = getMainWindow();
+        if (!win) return;
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+        win.webContents.send('tasks:open');
+      });
+      n.show();
+    },
+    loadSeen: () => {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf-8')) as { seen?: unknown };
+        return Array.isArray(parsed.seen) ? parsed.seen.filter((t): t is string => typeof t === 'string') : [];
+      } catch {
+        return [];
+      }
+    },
+    saveSeen: (seen) => {
+      try {
+        fs.writeFileSync(stateFile, JSON.stringify({ seen }), 'utf-8');
+      } catch {
+        // Losing the state only means a reminder may show twice.
+      }
+    },
+    now: () => new Date(),
+  });
+  const run = () => void checker.check().catch(() => undefined);
+  setTimeout(run, 5_000);
+  setInterval(run, 60_000);
+}

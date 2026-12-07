@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { Kanban, MagnifyingGlass, Plus, Tray, WarningCircle, X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { UNASSIGNED, filterTasks, groupByAssignee, memberKey, type Task, type TaskScope } from '../../../shared/tasks';
+import { UNASSIGNED, filterTasks, groupByAssignee, memberKey, parseIdentities, type Task, type TaskScope } from '../../../shared/tasks';
 import { ProposalsDialog } from './ProposalsDialog';
 import { TaskBoard, type GroupBy, type Move } from './TaskBoard';
 import { TaskEditor, type NewTaskDefaults } from './TaskEditor';
@@ -27,15 +27,24 @@ export function TasksView({ onClose }: TasksViewProps) {
   const [assignee, setAssignee] = useState('');
   const [query, setQuery] = useState('');
   const [showDone, setShowDone] = useState(false);
+  const [mineOnly, setMineOnly] = useState(false);
+  const [myName, setMyName] = useState('');
   const [editing, setEditing] = useState<Editing>(null);
   const [showProposals, setShowProposals] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [today] = useState(() => format(new Date(), 'yyyy-MM-dd'));
 
+  useEffect(() => {
+    let alive = true;
+    window.appAPI.settings.get().then((s) => { if (alive) setMyName(s.myName ?? ''); }, () => undefined);
+    return () => { alive = false; };
+  }, []);
+  const identities = useMemo(() => parseIdentities(myName), [myName]);
+
   const scopes = { project: dirs.project !== null, team: dirs.team !== null };
   const members = useMemo(() => groupByAssignee(tasks, { includeDone: true }).map((c) => c.assignee).filter((a) => a !== UNASSIGNED), [tasks]);
-  const visible = useMemo(() => filterTasks(tasks, { scope, assignee: groupBy === 'status' ? assignee : '', query, showDone }), [tasks, scope, assignee, groupBy, query, showDone]);
+  const visible = useMemo(() => filterTasks(tasks, { scope, assignee: groupBy === 'status' ? assignee : '', query, showDone, mine: mineOnly && identities.length > 0 ? identities : undefined }), [tasks, scope, assignee, groupBy, query, showDone, mineOnly, identities]);
   const openCount = tasks.filter((t) => t.status !== 'done').length;
 
   async function move(task: Task, change: Move) {
@@ -86,6 +95,17 @@ export function TasksView({ onClose }: TasksViewProps) {
             </button>
           ))}
         </div>
+
+        <button
+          type="button"
+          aria-pressed={mineOnly}
+          disabled={identities.length === 0}
+          title={identities.length === 0 ? 'Set your name in Settings to use this' : 'Show only tasks assigned to you'}
+          onClick={() => setMineOnly((v) => !v)}
+          className={cn('rounded-md border border-border px-3 py-1 text-xs disabled:opacity-50', mineOnly ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent')}
+        >
+          Mine
+        </button>
 
         {scopes.project && scopes.team && (
           <Select value={scope} onValueChange={(v) => setScope(v as TaskScope | 'all')}>
@@ -147,7 +167,7 @@ export function TasksView({ onClose }: TasksViewProps) {
         ) : !loaded ? (
           <p className="p-8 text-center text-sm text-muted-foreground">Loading tasks…</p>
         ) : (
-          <TaskBoard tasks={visible} groupBy={groupBy} showDone={showDone} today={today} onOpen={(task) => setEditing({ task })} onMove={(task, change) => void move(task, change)} />
+          <TaskBoard tasks={visible} allTasks={tasks} groupBy={groupBy} showDone={showDone} today={today} onOpen={(task) => setEditing({ task })} onMove={(task, change) => void move(task, change)} />
         )}
       </div>
 
@@ -157,6 +177,8 @@ export function TasksView({ onClose }: TasksViewProps) {
           task={'task' in editing ? editing.task : undefined}
           defaults={'defaults' in editing ? editing.defaults : undefined}
           members={members}
+          allTasks={tasks}
+          myName={myName}
           scopes={scopes}
           onClose={() => setEditing(null)}
         />

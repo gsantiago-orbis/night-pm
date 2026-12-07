@@ -151,6 +151,11 @@ export interface AppSettings {
   selectedProjectPath: string;
   /** Shared folder for team tasks (for example a synced SharePoint library). Empty = not configured. */
   teamTasksFolder: string;
+  /** Who "me" is on the task board: names or emails, comma-separated. */
+  myName: string;
+  remindersEnabled: boolean;
+  /** Local hour (0-23) when due-today and overdue reminders fire. */
+  reminderHour: number;
   theme: 'light' | 'dark';
 }
 
@@ -183,6 +188,9 @@ const DISK_DEFAULTS: PersistedSettings = {
   lastProjectPath: '',
   selectedProjectPath: '',
   teamTasksFolder: '',
+  myName: '',
+  remindersEnabled: true,
+  reminderHour: 9,
   theme: 'light',
 };
 

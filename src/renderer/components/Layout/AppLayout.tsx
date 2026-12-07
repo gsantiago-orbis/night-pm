@@ -32,6 +32,8 @@ export function AppLayout() {
     return cleanup;
   }, []);
 
+  useEffect(() => window.appAPI.tasks.onOpen(() => setOverlayPanel('tasks')), []);
+
   useEffect(() => {
     (async () => {
       const [settings, providers] = await Promise.all([
