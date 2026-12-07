@@ -30,6 +30,14 @@ export function describeResult(result: ApplyResult): string {
   return `Applied, but the commit failed: ${c.error}`;
 }
 
+/** The project folder a task file lives in (the folder above `tasks`), so duplicates in two projects are easy to tell apart. */
+export function projectOf(proposal: Proposal): string {
+  if (proposal.scope === 'team') return 'the team folder';
+  const parts = proposal.file.split(/[\\/]/).filter(Boolean);
+  const i = parts.lastIndexOf('tasks');
+  return i > 0 ? parts[i - 1] : (parts[parts.length - 2] ?? 'this project');
+}
+
 function Changes({ proposal }: { proposal: Proposal }) {
   return (
     <dl className="space-y-1.5 text-xs">
@@ -59,17 +67,72 @@ export function ProposalsDialog({ proposals, onClose }: ProposalsDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [outcomes, setOutcomes] = useState<Array<{ key: number; title: string; ok: boolean; text: string }>>([]);
 
-  async function apply(proposal: Proposal) {
-    setBusy(proposal.id);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+
+  // Deletes are never part of a bulk action: each one needs its own second confirmation.
+  const bulkable = proposals.filter((p) => p.kind !== 'delete');
+  const picked = bulkable.filter((p) => selected.has(p.id));
+  const working = busy !== null || bulk !== null;
+
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function record(title: string, ok: boolean, text: string) {
+    setOutcomes((prev) => [{ key: Date.now() + prev.length, title, ok, text }, ...prev]);
+  }
+
+  async function applyOne(proposal: Proposal) {
     try {
       // `confirmDelete` is sent only from the second prompt below.
       const result = await window.appAPI.tasks.apply(proposal.id, proposal.kind === 'delete' ? { confirmDelete: true } : undefined);
-      setOutcomes((prev) => [{ key: Date.now() + prev.length, title: proposal.title, ok: result.ok, text: describeResult(result) }, ...prev]);
+      record(proposal.title, result.ok, describeResult(result));
     } catch (err) {
-      setOutcomes((prev) => [{ key: Date.now() + prev.length, title: proposal.title, ok: false, text: err instanceof Error ? err.message : 'The change could not be applied.' }, ...prev]);
+      record(proposal.title, false, err instanceof Error ? err.message : 'The change could not be applied.');
+    }
+  }
+
+  async function apply(proposal: Proposal) {
+    setBusy(proposal.id);
+    try {
+      await applyOne(proposal);
     } finally {
       setBusy(null);
       setConfirmingDelete(null);
+    }
+  }
+
+  /** One at a time, because each apply re-reads its file and makes its own commit. */
+  async function applyMany(list: Proposal[]) {
+    setConfirmAll(false);
+    setBulk({ done: 0, total: list.length });
+    try {
+      for (const [i, proposal] of list.entries()) {
+        await applyOne(proposal);
+        setBulk({ done: i + 1, total: list.length });
+      }
+    } finally {
+      setBulk(null);
+      setSelected(new Set());
+    }
+  }
+
+  async function rejectMany(list: Proposal[]) {
+    setBulk({ done: 0, total: list.length });
+    try {
+      for (const [i, proposal] of list.entries()) {
+        await window.appAPI.tasks.reject(proposal.id);
+        setBulk({ done: i + 1, total: list.length });
+      }
+    } finally {
+      setBulk(null);
+      setSelected(new Set());
     }
   }
 
@@ -92,6 +155,43 @@ export function ProposalsDialog({ proposals, onClose }: ProposalsDialogProps) {
           </ul>
         )}
 
+        {bulkable.length > 1 && (
+          <div className="space-y-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-foreground">
+                <input
+                  type="checkbox"
+                  aria-label="Select all proposals"
+                  checked={picked.length === bulkable.length}
+                  disabled={working}
+                  onChange={(e) => setSelected(e.target.checked ? new Set(bulkable.map((p) => p.id)) : new Set())}
+                />
+                {picked.length > 0 ? `${picked.length} selected` : 'Select all'}
+              </label>
+              <span className="ml-auto flex flex-wrap gap-2">
+                {picked.length > 0 && (
+                  <>
+                    <Button variant="ghost" size="sm" disabled={working} onClick={() => void rejectMany(picked)}>Reject selected</Button>
+                    <Button size="sm" disabled={working} onClick={() => void applyMany(picked)}><Check size={13} /> Apply selected ({picked.length})</Button>
+                  </>
+                )}
+                <Button variant={picked.length > 0 ? 'outline' : 'default'} size="sm" disabled={working} onClick={() => setConfirmAll(true)}>Apply all ({bulkable.length})</Button>
+              </span>
+            </div>
+            {confirmAll && (
+              <div className="flex flex-wrap items-center gap-2 rounded-md bg-primary/10 px-3 py-2" role="alertdialog" aria-label="Confirm apply all">
+                <span className="flex-1 text-foreground">
+                  Apply all {bulkable.length} changes now?
+                  {bulkable.length < proposals.length && ' Deletes are not included; review those one by one.'}
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => setConfirmAll(false)}>Cancel</Button>
+                <Button size="sm" onClick={() => void applyMany(bulkable)}>Apply {bulkable.length}</Button>
+              </div>
+            )}
+            {bulk && <p role="status" className="text-muted-foreground">Working: {bulk.done} of {bulk.total} done…</p>}
+          </div>
+        )}
+
         {proposals.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">No changes are waiting for you.</p>
         ) : (
@@ -99,6 +199,9 @@ export function ProposalsDialog({ proposals, onClose }: ProposalsDialogProps) {
             {proposals.map((proposal) => (
               <li key={proposal.id} className="space-y-2.5 rounded-lg border border-border p-3">
                 <div className="flex flex-wrap items-center gap-2">
+                  {bulkable.length > 1 && proposal.kind !== 'delete' && (
+                    <input type="checkbox" aria-label={`Select ${proposal.title}`} checked={selected.has(proposal.id)} disabled={working} onChange={() => toggle(proposal.id)} />
+                  )}
                   <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', KIND[proposal.kind].tone)}>{KIND[proposal.kind].label}</span>
                   <span className="text-sm font-medium text-foreground">{proposal.title}</span>
                   <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -107,21 +210,23 @@ export function ProposalsDialog({ proposals, onClose }: ProposalsDialogProps) {
                   </span>
                 </div>
 
+                <p className="text-[11px] text-muted-foreground">In {projectOf(proposal)}</p>
+
                 <Changes proposal={proposal} />
 
                 {confirmingDelete === proposal.id ? (
                   <div className="flex flex-wrap items-center gap-2 rounded-md bg-tone-red/10 px-3 py-2 text-xs">
                     <span className="flex-1 text-foreground">This moves “{proposal.title}” to the {trashLabel.replace('Move to ', '')}. Delete it?</span>
                     <Button variant="ghost" size="sm" onClick={() => setConfirmingDelete(null)}>Keep it</Button>
-                    <Button variant="destructive" size="sm" disabled={busy === proposal.id} onClick={() => void apply(proposal)}>{trashLabel}</Button>
+                    <Button variant="destructive" size="sm" disabled={working} onClick={() => void apply(proposal)}>{trashLabel}</Button>
                   </div>
                 ) : (
                   <div className="flex justify-end gap-2">
-                    <Button variant="ghost" size="sm" disabled={busy === proposal.id} onClick={() => void window.appAPI.tasks.reject(proposal.id)}>Reject</Button>
+                    <Button variant="ghost" size="sm" disabled={working} onClick={() => void window.appAPI.tasks.reject(proposal.id)}>Reject</Button>
                     {proposal.kind === 'delete' ? (
                       <Button variant="destructive" size="sm" onClick={() => setConfirmingDelete(proposal.id)}>Review delete…</Button>
                     ) : (
-                      <Button size="sm" disabled={busy === proposal.id} onClick={() => void apply(proposal)}><Check size={13} /> Apply</Button>
+                      <Button size="sm" disabled={working} onClick={() => void apply(proposal)}><Check size={13} /> Apply</Button>
                     )}
                   </div>
                 )}

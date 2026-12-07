@@ -270,6 +270,62 @@ describe('proposals inbox', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Apply/ }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/changed on disk.*Nothing was written/);
   });
+  describe('applying several at once', () => {
+    const three = () => [
+      proposal({ id: 'p-a', title: 'Alpha' }),
+      proposal({ id: 'p-b', title: 'Bravo' }),
+      proposal({ id: 'p-c', kind: 'delete', title: 'Doomed', changes: [{ field: 'Title', from: 'Doomed', to: '' }] }),
+    ];
+    const openInbox = async () => { fireEvent.click(await screen.findByRole('button', { name: /Proposals/ })); return screen.findByRole('dialog'); };
+
+    it('has no bulk bar for a single proposal', async () => {
+      setup({ proposals: [proposal({})] });
+      const dialog = await openInbox();
+      expect(within(dialog).queryByRole('button', { name: /Apply all/ })).toBeNull();
+    });
+    it('applies only the ticked proposals, one after another', async () => {
+      setup({ proposals: three() });
+      const dialog = await openInbox();
+      fireEvent.click(within(dialog).getByLabelText('Select Alpha'));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply selected (1)' }));
+      await waitFor(() => expect(api.apply).toHaveBeenCalledTimes(1));
+      expect(api.apply).toHaveBeenCalledWith('p-a', undefined);
+    });
+    it('Apply all asks first, then applies everything except deletes', async () => {
+      setup({ proposals: three() });
+      const dialog = await openInbox();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply all (2)' }));
+      expect(api.apply).not.toHaveBeenCalled();
+      expect(within(dialog).getByRole('alertdialog').textContent).toMatch(/Deletes are not included/);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply 2' }));
+      await waitFor(() => expect(api.apply).toHaveBeenCalledTimes(2));
+      expect(api.apply.mock.calls.map((c) => c[0])).toEqual(['p-a', 'p-b']);
+      expect(api.apply).not.toHaveBeenCalledWith('p-c', expect.anything());
+    });
+    it('a failure on one does not stop the rest, and is reported', async () => {
+      api.apply.mockResolvedValueOnce({ ok: false, error: 'The task changed on disk after this was proposed. Nothing was written.' });
+      setup({ proposals: three() });
+      const dialog = await openInbox();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply all (2)' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply 2' }));
+      await waitFor(() => expect(api.apply).toHaveBeenCalledTimes(2));
+      expect((await within(dialog).findByRole('alert')).textContent).toMatch(/changed on disk/);
+    });
+    it('rejects the ticked ones in bulk without applying', async () => {
+      setup({ proposals: three() });
+      const dialog = await openInbox();
+      fireEvent.click(within(dialog).getByLabelText('Select all proposals'));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Reject selected' }));
+      await waitFor(() => expect(api.reject).toHaveBeenCalledTimes(2));
+      expect(api.apply).not.toHaveBeenCalled();
+    });
+    it('shows which project each change lands in', async () => {
+      setup({ proposals: [proposal({ id: 'p-a', file: '/x/Team-Members/tasks/a.md' }), proposal({ id: 'p-b', file: '/x/Personal-Tasks/tasks/b.md' })] });
+      const dialog = await openInbox();
+      expect(within(dialog).getByText('In Team-Members')).toBeTruthy();
+      expect(within(dialog).getByText('In Personal-Tasks')).toBeTruthy();
+    });
+  });
   it('says so when nothing is waiting', async () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
