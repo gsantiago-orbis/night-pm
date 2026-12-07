@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { UNASSIGNED, compareTasks, filterTasks, groupByAssignee, groupByStatus, initials, isOverdue, linkLabel, blankTask, type Task } from '../shared/tasks';
+import { UNASSIGNED, compareTasks, filterTasks, groupByAssignee, groupByStatus, initials, isOverdue, linkLabel, blankTask, planReorder, type Task } from '../shared/tasks';
 
 const task = (over: Partial<Task>): Task => blankTask({
   id: over.title ?? 'x', title: 'T', status: 'todo', assignee: '', due: '', priority: '', tags: [], links: [], created: '', updated: '', body: '',
@@ -85,5 +85,39 @@ describe('labels', () => {
     expect(linkLabel({ url: 'https://www.contoso.sharepoint.com/sites/a' })).toBe('contoso.sharepoint.com');
     expect(linkLabel({ url: 'mailto:ana@x.test' })).toBe('ana@x.test');
     expect(linkLabel({ url: 'not a url' })).toBe('not a url');
+  });
+});
+
+describe('manual order', () => {
+  it('hand-placed cards come first, in rank order; the rest keep the usual order', () => {
+    const list = [task({ title: 'plain' }), task({ title: 'r2', rank: 2 }), task({ title: 'urgent', status: 'blocked' }), task({ title: 'r1', rank: 1 })];
+    expect([...list].sort(compareTasks).map((t) => t.title)).toEqual(['r1', 'r2', 'urgent', 'plain']);
+  });
+  const col = (...ranks: Array<number | null>) => ranks.map((rank, i) => task({ title: `t${i}`, rank }));
+  it('puts one task between its ranked neighbours', () => {
+    const c = col(10, 20, 30);
+    expect(planReorder(c, 't2', 't1')).toEqual([{ id: 't2', rank: 15 }]);
+  });
+  it('moves to the end and to the start with one write', () => {
+    const c = col(10, 20, 30);
+    expect(planReorder(c, 't0', null)).toEqual([{ id: 't0', rank: 1030 }]);
+    expect(planReorder(c, 't2', 't0')).toEqual([{ id: 't2', rank: -990 }]);
+  });
+  it('numbers the column when a neighbour was never ranked, and changes nothing that stays the same', () => {
+    const c = col(null, null, null);
+    expect(planReorder(c, 't2', 't0')).toEqual([{ id: 't2', rank: 1000 }, { id: 't0', rank: 2000 }, { id: 't1', rank: 3000 }]);
+  });
+  it('does nothing when the order would not change, or for unknown ids', () => {
+    const c = col(10, 20, 30);
+    expect(planReorder(c, 't1', 't1')).toEqual([]);
+    expect(planReorder(c, 't0', 't1')).toEqual([]);
+    expect(planReorder(c, 't2', null)).toEqual([]);
+    expect(planReorder(c, 'zzz', 't1')).toEqual([]);
+    expect(planReorder(c, 't0', 'zzz')).toEqual([]);
+  });
+  it('renumbers when ranks have run out of room between neighbours', () => {
+    const c = col(1, 1 + 1e-9, 5);
+    const plan = planReorder(c, 't2', 't1');
+    expect(plan.length).toBeGreaterThan(1);
   });
 });

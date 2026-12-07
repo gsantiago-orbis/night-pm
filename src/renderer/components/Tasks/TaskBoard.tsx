@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { STATUS_LABELS, TASK_STATUSES, UNASSIGNED, groupByAssignee, groupByStatus, openDependencies, subtaskProgress, type Task, type TaskStatus } from '../../../shared/tasks';
+import { STATUS_LABELS, TASK_STATUSES, UNASSIGNED, groupByAssignee, groupByStatus, openDependencies, planReorder, subtaskProgress, type Task, type TaskStatus } from '../../../shared/tasks';
 import { TaskCard } from './TaskCard';
 
 export type GroupBy = 'status' | 'member';
@@ -17,6 +17,8 @@ interface TaskBoardProps {
   today: string;
   onOpen: (task: Task) => void;
   onMove: (task: Task, move: Move) => void;
+  /** New ranks after a card was dropped into a new place in its own column. */
+  onReorder: (changes: Array<{ task: Task; rank: number }>) => void;
 }
 
 interface Column {
@@ -47,10 +49,19 @@ function buildColumns(tasks: Task[], groupBy: GroupBy, showDone: boolean): Colum
   }));
 }
 
-export function TaskBoard({ tasks, allTasks = tasks, groupBy, showDone, today, onOpen, onMove }: TaskBoardProps) {
+export function TaskBoard({ tasks, allTasks = tasks, groupBy, showDone, today, onOpen, onMove, onReorder }: TaskBoardProps) {
   const [dragging, setDragging] = useState<Task | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const columns = buildColumns(tasks, groupBy, showDone);
+
+  function reorder(column: Column, moved: Task, before: Task | null) {
+    const plan = planReorder(column.tasks, moved.id, before?.id ?? null);
+    const changes = plan.flatMap((p) => {
+      const task = column.tasks.find((t) => t.id === p.id);
+      return task ? [{ task, rank: p.rank }] : [];
+    });
+    if (changes.length > 0) onReorder(changes);
+  }
 
   if (columns.length === 0 || (groupBy === 'member' && columns.every((c) => c.tasks.length === 0))) {
     return <p className="p-8 text-center text-sm text-muted-foreground">No open tasks match. Create one, or ask your agent to propose some.</p>;
@@ -68,7 +79,10 @@ export function TaskBoard({ tasks, allTasks = tasks, groupBy, showDone, today, o
           onDrop={(e) => {
             e.preventDefault();
             setOver(null);
-            if (dragging) onMove(dragging, column.move);
+            if (dragging) {
+              if (column.tasks.some((t) => t.id === dragging.id && t.scope === dragging.scope)) reorder(column, dragging, null);
+              else onMove(dragging, column.move);
+            }
             setDragging(null);
           }}
           className={cn(
@@ -93,6 +107,7 @@ export function TaskBoard({ tasks, allTasks = tasks, groupBy, showDone, today, o
                 waitingFor={task.status === 'done' ? 0 : openDependencies(task, allTasks).length}
                 onOpen={onOpen}
                 onDragStart={setDragging}
+                onDropOn={dragging && column.tasks.some((t) => t.id === dragging.id && t.scope === dragging.scope) ? (target) => { reorder(column, dragging, target); setDragging(null); setOver(null); } : undefined}
               />
             ))}
             {column.tasks.length === 0 && <p className="px-1 py-6 text-center text-[11px] text-muted-foreground/70">Drop a task here</p>}

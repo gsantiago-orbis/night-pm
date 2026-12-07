@@ -338,3 +338,29 @@ describe('importing to-dos', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/could not be read/);
   });
 });
+
+describe('reordering by drag', () => {
+  const dt = () => ({ setData: vi.fn(), getData: vi.fn(), effectAllowed: '' });
+  it('dropping a card on another in the same column ranks it before that card', async () => {
+    const tasks = [task({ title: 'one', assignee: 'Ana', rank: 10 }), task({ title: 'two', assignee: 'Ana', rank: 20 }), task({ title: 'three', assignee: 'Ana', rank: 30 })];
+    setup({ tasks });
+    const three = (await screen.findByText('three')).closest('button')!;
+    const two = screen.getByText('two').closest('button')!;
+    const dataTransfer = dt();
+    fireEvent.dragStart(three, { dataTransfer });
+    fireEvent.dragOver(two, { dataTransfer });
+    fireEvent.drop(two, { dataTransfer });
+    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
+    expect(api.save).toHaveBeenCalledWith({ scope: 'project', id: 'three', expectedHash: 'h-three', fields: { rank: 15 } });
+  });
+  it('a card dropped on another column still moves instead of ranking', async () => {
+    setup();
+    const orphan = (await screen.findByText('Orphan')).closest('button')!;
+    const dataTransfer = dt();
+    fireEvent.dragStart(orphan, { dataTransfer });
+    fireEvent.drop(within(column('Bo')).getByText('Plan offsite').closest('button')!, { dataTransfer });
+    fireEvent.drop(column('Bo'), { dataTransfer });
+    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
+    expect(api.save.mock.calls[0][0].fields).toEqual({ assignee: 'Bo' });
+  });
+});

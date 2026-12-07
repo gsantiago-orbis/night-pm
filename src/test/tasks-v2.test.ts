@@ -173,3 +173,14 @@ describe('feedback and persistence', () => {
     expect(new TaskService({ ...deps, store: { load: () => { return 42; }, save: () => undefined } }).listProposals()).toEqual([]);
   });
 });
+
+describe('manual order is saved in the task file', () => {
+  it('rank round-trips and can be cleared', async () => {
+    const a = must(await svc.userSave(dirs, { scope: 'project', fields: { title: 'A' } }));
+    must(await svc.userSave(dirs, { scope: 'project', id: a.task.id, fields: { rank: 15.5 } }));
+    expect((await all())[0].rank).toBe(15.5);
+    must(await svc.userSave(dirs, { scope: 'project', id: a.task.id, fields: { rank: null } }));
+    expect((await all())[0].rank).toBeNull();
+    expect((await svc.userSave(dirs, { scope: 'project', id: a.task.id, fields: { rank: Number.NaN } })).ok).toBe(false);
+  });
+});

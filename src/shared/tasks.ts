@@ -126,8 +126,13 @@ export const UNASSIGNED = 'Unassigned';
 const STATUS_RANK: Record<TaskStatus, number> = { blocked: 0, doing: 1, todo: 2, done: 3 };
 const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2, '': 3 };
 
-/** Blocked first, then in progress, then to do; earliest due date first; higher priority first; title last. */
+/**
+ * Cards the user has placed by hand (they have a rank) come first, in that order. The rest follow:
+ * blocked first, then in progress, then to do; earliest due date first; higher priority first; title last.
+ */
 export function compareTasks(a: Task, b: Task): number {
+  if (a.rank !== null && b.rank !== null && a.rank !== b.rank) return a.rank - b.rank;
+  if ((a.rank === null) !== (b.rank === null)) return a.rank === null ? 1 : -1;
   return (
     STATUS_RANK[a.status] - STATUS_RANK[b.status] ||
     (a.due || '9999').localeCompare(b.due || '9999') ||
@@ -343,4 +348,33 @@ export function relationProblem(all: Task[], id: string, blockedBy: string[], pa
     up = byId.get(up)?.parent ?? '';
   }
   return null;
+}
+
+const RANK_STEP = 1000;
+
+/**
+ * Which tasks need a new rank so that `movedId` ends up just before `beforeId` (or last when null)
+ * in a column shown in `column` order. Usually that is one task, ranked between its neighbours;
+ * only when a neighbour has never been ranked does the whole column get numbered, so a drag
+ * does not rewrite files for no reason.
+ */
+export function planReorder(column: Task[], movedId: string, beforeId: string | null): Array<{ id: string; rank: number }> {
+  const moved = column.find((t) => t.id === movedId);
+  if (!moved || beforeId === movedId) return [];
+  const rest = column.filter((t) => t.id !== movedId);
+  const at = beforeId === null ? rest.length : rest.findIndex((t) => t.id === beforeId);
+  if (at < 0) return [];
+  const order = [...rest.slice(0, at), moved, ...rest.slice(at)];
+  if (order.every((t, i) => t.id === column[i]?.id)) return [];
+  const prev = order[at - 1];
+  const next = order[at + 1];
+  const prevRank = prev?.rank ?? null;
+  const nextRank = next?.rank ?? null;
+  if ((!prev || prevRank !== null) && (!next || nextRank !== null)) {
+    if (prevRank !== null && nextRank !== null && nextRank - prevRank > 1e-6) return [{ id: movedId, rank: (prevRank + nextRank) / 2 }];
+    if (prevRank !== null && !next) return [{ id: movedId, rank: prevRank + RANK_STEP }];
+    if (nextRank !== null && !prev) return [{ id: movedId, rank: nextRank - RANK_STEP }];
+    if (!prev && !next) return [];
+  }
+  return order.map((t, i) => ({ id: t.id, rank: (i + 1) * RANK_STEP })).filter((r) => column.find((t) => t.id === r.id)?.rank !== r.rank);
 }

@@ -22,6 +22,8 @@ interface TaskCardProps {
   waitingFor?: number;
   onOpen: (task: Task) => void;
   onDragStart: (task: Task) => void;
+  /** Another card was dropped on this one. */
+  onDropOn?: (target: Task) => void;
 }
 
 function dueLabel(due: string): string {
@@ -32,7 +34,7 @@ function dueLabel(due: string): string {
   }
 }
 
-export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, onDragStart }: TaskCardProps) {
+export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, onDragStart, onDropOn }: TaskCardProps) {
   const overdue = isOverdue(task, today);
   return (
     <button
@@ -43,6 +45,8 @@ export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, 
         e.dataTransfer.setData('text/plain', `${task.scope}:${task.id}`);
         onDragStart(task);
       }}
+      onDragOver={(e) => { if (onDropOn) e.preventDefault(); }}
+      onDrop={(e) => { if (onDropOn) { e.preventDefault(); e.stopPropagation(); onDropOn(task); } }}
       onClick={() => onOpen(task)}
       className={cn(
         'w-full cursor-grab rounded-lg border border-border bg-card p-2.5 text-left shadow-sm transition-colors active:cursor-grabbing',

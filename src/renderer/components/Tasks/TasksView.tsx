@@ -72,6 +72,22 @@ export function TasksView({ onClose }: TasksViewProps) {
     }
   }
 
+  async function reorder(changes: Array<{ task: Task; rank: number }>) {
+    setMoveError(null);
+    for (const { task, rank } of changes) {
+      try {
+        const result = await window.appAPI.tasks.save({ scope: task.scope, id: task.id, expectedHash: task.hash, fields: { rank } });
+        if (!result.ok) {
+          setMoveError(result.error);
+          return;
+        }
+      } catch (err) {
+        setMoveError(err instanceof Error ? err.message : 'Could not reorder the tasks.');
+        return;
+      }
+    }
+  }
+
   const noFolders = loaded && !scopes.project && !scopes.team;
 
   return (
@@ -192,7 +208,7 @@ export function TasksView({ onClose }: TasksViewProps) {
         ) : !loaded ? (
           <p className="p-8 text-center text-sm text-muted-foreground">Loading tasks…</p>
         ) : (
-          <TaskBoard tasks={visible} allTasks={tasks} groupBy={groupBy} showDone={showDone} today={today} onOpen={(task) => setEditing({ task })} onMove={(task, change) => void move(task, change)} />
+          <TaskBoard tasks={visible} allTasks={tasks} groupBy={groupBy} showDone={showDone} today={today} onOpen={(task) => setEditing({ task })} onMove={(task, change) => void move(task, change)} onReorder={(changes) => void reorder(changes)} />
         )}
       </div>
 
