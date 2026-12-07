@@ -1,0 +1,109 @@
+import { BrowserWindow, ipcMain } from 'electron';
+import * as fs from 'node:fs';
+import { z } from 'zod';
+import type { ApplyResult, Proposal, Task, TaskProblem } from '../../shared/tasks';
+import { taskService } from './index';
+import type { TaskDirs } from './task-store';
+
+/**
+ * IPC for the Tasks board. This is the only path that can apply a proposal or
+ * delete a task, and it re-validates everything the renderer sends.
+ */
+
+const scope = z.enum(['project', 'team']);
+const link = z.object({ url: z.string().max(2000), title: z.string().max(300).optional() }).strict();
+const fields = z
+  .object({
+    title: z.string().max(300).optional(),
+    status: z.string().max(20).optional(),
+    assignee: z.string().max(120).optional(),
+    due: z.string().max(40).optional(),
+    priority: z.string().max(10).optional(),
+    tags: z.array(z.string().max(60)).max(50).optional(),
+    links: z.array(link).max(50).optional(),
+    addLinks: z.array(link).max(50).optional(),
+    removeLinks: z.array(z.string().max(2000)).max(50).optional(),
+    body: z.string().max(200_000).optional(),
+  })
+  .strict();
+const saveRequest = z.object({ scope, id: z.string().max(200).optional(), expectedHash: z.string().max(64).optional(), fields }).strict();
+const deleteRequest = z.object({ scope, id: z.string().max(200), expectedHash: z.string().max(64).optional() }).strict();
+
+export interface TaskListResponse {
+  tasks: Task[];
+  problems: TaskProblem[];
+  dirs: TaskDirs;
+}
+
+const watchers = new Map<string, fs.FSWatcher>();
+let debounce: ReturnType<typeof setTimeout> | null = null;
+
+function broadcast() {
+  for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send('tasks:changed');
+}
+
+/** Tell the board when files change on disk: a teammate's edit arriving through a synced folder, or an agent's apply. */
+function ensureWatchers(dirs: TaskDirs) {
+  const wanted = new Set([dirs.project, dirs.team].filter((d): d is string => !!d));
+  for (const [dir, watcher] of watchers) {
+    if (!wanted.has(dir)) {
+      watcher.close();
+      watchers.delete(dir);
+    }
+  }
+  for (const dir of wanted) {
+    if (watchers.has(dir)) continue;
+    try {
+      const watcher = fs.watch(dir, () => {
+        if (debounce) clearTimeout(debounce);
+        debounce = setTimeout(broadcast, 300);
+      });
+      watcher.on('error', () => {
+        watcher.close();
+        watchers.delete(dir);
+      });
+      watchers.set(dir, watcher);
+    } catch {
+      // The folder does not exist yet; it is watched on the next list once it does.
+    }
+  }
+}
+
+export function registerTaskIpc(getDirs: () => TaskDirs) {
+  taskService.onProposalsChanged(broadcast);
+
+  ipcMain.handle('tasks:list', async (): Promise<TaskListResponse> => {
+    const dirs = getDirs();
+    ensureWatchers(dirs);
+    return { ...(await taskService.list(dirs)), dirs };
+  });
+
+  ipcMain.handle('tasks:proposals', (): Proposal[] => taskService.listProposals());
+
+  ipcMain.handle('tasks:apply', async (_event, id: unknown, opts: unknown): Promise<ApplyResult> => {
+    if (typeof id !== 'string') return { ok: false, error: 'Invalid proposal id.' };
+    // Only a literal `true` from the second confirmation counts.
+    const confirmDelete = typeof opts === 'object' && opts !== null && (opts as { confirmDelete?: unknown }).confirmDelete === true;
+    const result = await taskService.apply(id, { confirmDelete });
+    broadcast();
+    return result;
+  });
+
+  ipcMain.handle('tasks:reject', (_event, id: unknown): boolean => typeof id === 'string' && taskService.reject(id));
+
+  ipcMain.handle('tasks:save', async (_event, raw: unknown) => {
+    const parsed = saveRequest.safeParse(raw);
+    if (!parsed.success) return { ok: false, error: 'Invalid task data.' };
+    const result = await taskService.userSave(getDirs(), parsed.data);
+    broadcast();
+    return result;
+  });
+
+  ipcMain.handle('tasks:delete', async (_event, raw: unknown, confirmDelete: unknown) => {
+    const parsed = deleteRequest.safeParse(raw);
+    if (!parsed.success) return { ok: false, error: 'Invalid request.' };
+    const result = await taskService.userDelete(getDirs(), { ...parsed.data, confirmDelete: confirmDelete === true });
+    broadcast();
+    return result;
+  });
+}

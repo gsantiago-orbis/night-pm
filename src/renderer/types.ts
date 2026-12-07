@@ -1,3 +1,4 @@
+import type { ApplyResult, Proposal, Task, TaskLink, TaskProblem, TaskScope } from '../shared/tasks';
 export interface DirEntry {
   name: string;
   path: string;
@@ -151,6 +152,8 @@ export interface AppSettings {
   skills: string[];
   lastProjectPath: string;
   selectedProjectPath: string;
+  /** Shared folder for team tasks. Empty = not configured. */
+  teamTasksFolder: string;
   theme: 'light' | 'dark';
 }
 
@@ -205,7 +208,27 @@ export interface ProviderAvailability {
 
 export interface ShellResult { ok: boolean; error?: string }
 
+export interface TasksAPI {
+  list: () => Promise<{ tasks: Task[]; problems: TaskProblem[]; dirs: { project: string | null; team: string | null } }>;
+  proposals: () => Promise<Proposal[]>;
+  /** Write an approved proposal. A delete needs `confirmDelete: true`, passed only after a second prompt. */
+  apply: (id: string, opts?: { confirmDelete?: boolean }) => Promise<ApplyResult>;
+  reject: (id: string) => Promise<boolean>;
+  save: (req: TaskSaveRequest) => Promise<{ ok: true; task: Task } | { ok: false; error: string }>;
+  delete: (req: TaskDeleteRequest, confirmDelete: boolean) => Promise<{ ok: boolean; error?: string }>;
+  /** Fires when task files or pending proposals change. Returns an unsubscribe function. */
+  onChanged: (callback: () => void) => () => void;
+}
+
+export interface TaskFields {
+  title?: string; status?: string; assignee?: string; due?: string; priority?: string;
+  tags?: string[]; links?: TaskLink[]; addLinks?: TaskLink[]; removeLinks?: string[]; body?: string;
+}
+export interface TaskSaveRequest { scope: TaskScope; id?: string; expectedHash?: string; fields: TaskFields }
+export interface TaskDeleteRequest { scope: TaskScope; id: string; expectedHash?: string }
+
 export interface AppAPI {
+  tasks: TasksAPI;
   app: {
     /** Resolves true when accepted; false when the path is not a project folder (BRAND.projectFile missing). */
     setActiveProject: (projectPath: string) => Promise<boolean>;

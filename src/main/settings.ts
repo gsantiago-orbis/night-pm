@@ -149,6 +149,8 @@ export interface AppSettings {
   skills: string[];
   lastProjectPath: string;
   selectedProjectPath: string;
+  /** Shared folder for team tasks (for example a synced SharePoint library). Empty = not configured. */
+  teamTasksFolder: string;
   theme: 'light' | 'dark';
 }
 
@@ -180,6 +182,7 @@ const DISK_DEFAULTS: PersistedSettings = {
   skills: [],
   lastProjectPath: '',
   selectedProjectPath: '',
+  teamTasksFolder: '',
   theme: 'light',
 };
 

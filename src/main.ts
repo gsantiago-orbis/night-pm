@@ -1,10 +1,12 @@
-import { app, BrowserWindow, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
 import started from 'electron-squirrel-startup';
 import { registerIpcHandlers } from './main/ipc-handlers';
 import { createMainWindow, getMainWindow, getThoughtsWindow, registerWindowIpc } from './main/windows';
 import { registerShortcuts, unregisterShortcuts } from './main/shortcuts';
 import { startConversation, sendFollowup, stopConversation, listSessions, getActiveProviderId } from './main/engine';
-import { loadSettings, saveSettings } from './main/settings';
+import { getSetting, loadSettings, saveSettings } from './main/settings';
+import { configureTaskService, resolveTaskDirs } from './main/tasks';
+import { registerTaskIpc } from './main/tasks/ipc';
 import { detectProviders } from './main/detect-providers';
 import { applyLoginPath } from './main/shell-path';
 import { trackThought, withActionRecording } from './main/thought-actions';
@@ -58,6 +60,8 @@ app.on('ready', () => {
   Menu.setApplicationMenu(applicationMenu);
 
   registerIpcHandlers();
+  configureTaskService({ trash: (filePath) => shell.trashItem(filePath) });
+  registerTaskIpc(() => resolveTaskDirs(activeProjectPath, getSetting('teamTasksFolder')));
   registerWindowIpc();
   registerShortcuts();
   createMainWindow();
@@ -94,6 +98,7 @@ app.on('ready', () => {
     () => activeProjectPath,
     () => rootDirPath,
     setActiveProject,
+    () => resolveTaskDirs(null, getSetting('teamTasksFolder')).team,
   ).catch((e) => console.error('[MCP HTTP] Failed to start:', e));
 
   ipcMain.handle('mcp:status', () => getMcpStatus());
@@ -103,6 +108,7 @@ app.on('ready', () => {
       () => activeProjectPath,
       () => rootDirPath,
       setActiveProject,
+      () => resolveTaskDirs(null, getSetting('teamTasksFolder')).team,
     );
   });
 

@@ -11,6 +11,9 @@ import { z } from 'zod';
 import { readJsonFile, readTextFile, writeJsonFile } from './file-io';
 import { BRAND } from '../brand';
 import { isProjectDirectory } from './utils';
+import { resolveTaskDirs } from './tasks';
+import type { TaskDirs } from './tasks/task-store';
+import { taskTools } from './tasks/mcp-tools';
 
 /** Single return format for all tools; used by both mcp-http and mcp-tools. */
 export type ToolResult = {
@@ -37,6 +40,10 @@ export type McpContext = {
   scanRoot: string;
   setActiveProject?: (projectPath: string) => void;
   scanProjectTree: (dir: string) => Promise<Record<string, unknown>[]>;
+  /** Where task files live for this call: `<project>/tasks` and the shared team folder. */
+  taskDirs: TaskDirs;
+  /** The connected agent's name (for "proposed by"). */
+  clientName?: string;
 };
 
 export type CreateMcpContextOptions = {
@@ -44,11 +51,13 @@ export type CreateMcpContextOptions = {
   scanRoot: string;
   setActiveProject?: (projectPath: string) => void;
   scanProjectTree: (dir: string) => Promise<Record<string, unknown>[]>;
+  teamTasksDir?: string | null;
+  clientName?: string;
 };
 
 /** Single place to build McpContext. Used by both mcp-http (per request) and mcp-tools (per server). */
 export function createMcpContext(opts: CreateMcpContextOptions): McpContext {
-  const { projectPath, scanRoot, setActiveProject, scanProjectTree } = opts;
+  const { projectPath, scanRoot, setActiveProject, scanProjectTree, teamTasksDir, clientName } = opts;
   const pp = projectPath?.trim() ?? null;
   return {
     projectPath: pp,
@@ -56,6 +65,8 @@ export function createMcpContext(opts: CreateMcpContextOptions): McpContext {
     scanRoot: scanRoot ?? '',
     setActiveProject,
     scanProjectTree,
+    taskDirs: resolveTaskDirs(pp, teamTasksDir),
+    clientName,
   };
 }
 
@@ -667,6 +678,7 @@ const relatedContactSchema = z.object({
 });
 
 const toolsImpl = {
+  ...taskTools,
   calendar_list_events: {
     description: 'List all calendar events',
     schema: {},

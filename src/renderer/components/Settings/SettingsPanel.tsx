@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   skills: [],
   lastProjectPath: '',
   selectedProjectPath: '',
+  teamTasksFolder: '',
 };
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
@@ -228,6 +229,38 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
               <Label>Last Opened Directory</Label>
               <Input value={settings.lastProjectPath || '(none)'} readOnly className="text-muted-foreground" />
             </div>
+          </div>
+        </section>
+
+        <Separator />
+
+        <section>
+          <h3 className="text-xs font-semibold text-primary uppercase tracking-wider mb-3">Team Tasks</h3>
+          <div className="space-y-1.5">
+            <Label>Shared task folder</Label>
+            <div className="flex gap-1">
+              <Input
+                value={settings.teamTasksFolder}
+                onChange={(e) => update('teamTasksFolder', e.target.value)}
+                placeholder="Not set. Tasks stay in each project's tasks/ folder."
+                className="text-xs"
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 text-xs"
+                onClick={async () => {
+                  const dir = await window.appAPI.dialog.openDirectory();
+                  if (dir) update('teamTasksFolder', dir);
+                }}
+              >
+                Browse
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              A folder everyone on the team can reach, for example a synced SharePoint library. Each task is one markdown file in it.
+              Agents can only propose changes; nothing is written until you apply it in Tasks. Applied changes are committed when the folder is in a git repository.
+            </p>
           </div>
         </section>
 

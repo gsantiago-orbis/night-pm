@@ -86,6 +86,19 @@ contextBridge.exposeInMainWorld("appAPI", {
       };
     },
   },
+  tasks: {
+    list: () => ipcRenderer.invoke("tasks:list"),
+    proposals: () => ipcRenderer.invoke("tasks:proposals"),
+    apply: (id: string, opts?: { confirmDelete?: boolean }) => ipcRenderer.invoke("tasks:apply", id, opts),
+    reject: (id: string) => ipcRenderer.invoke("tasks:reject", id),
+    save: (req: unknown) => ipcRenderer.invoke("tasks:save", req),
+    delete: (req: unknown, confirmDelete: boolean) => ipcRenderer.invoke("tasks:delete", req, confirmDelete),
+    onChanged: (callback: () => void) => {
+      const handler = () => callback();
+      ipcRenderer.on("tasks:changed", handler);
+      return () => { ipcRenderer.removeListener("tasks:changed", handler); };
+    },
+  },
   shell: {
     showItemInFolder: (filePath: string) => ipcRenderer.invoke("shell:showItemInFolder", filePath),
     openPath: (filePath: string) => ipcRenderer.invoke("shell:openPath", filePath),

@@ -33,6 +33,7 @@ function createMcpServerInstance(
   getProjectPath: () => string | null,
   getRootPath: () => string | null,
   setActiveProject?: (p: string) => void,
+  getTeamTasksDir?: () => string | null,
 ): McpServer {
   const server = new McpServer({ name: BRAND.slug, version: '1.0.0' });
 
@@ -42,6 +43,8 @@ function createMcpServerInstance(
       scanRoot: getRootPath() ?? '',
       setActiveProject,
       scanProjectTree,
+      teamTasksDir: getTeamTasksDir?.() ?? null,
+      clientName: server.server.getClientVersion()?.name,
     });
 
   for (const [name, tool] of Object.entries(tools)) {
@@ -64,6 +67,7 @@ export async function startMcpHttpServer(
   getProjectPath: () => string | null,
   getRootPath: () => string | null,
   setActiveProject?: (p: string) => void,
+  getTeamTasksDir?: () => string | null,
 ): Promise<McpHttpStatus> {
   if (httpServer) return getStatus();
 
@@ -81,7 +85,7 @@ export async function startMcpHttpServer(
 
     if (req.method === 'GET' && url.pathname === '/sse') {
       const transport = new SSEServerTransport('/messages', res);
-      const mcpInst = createMcpServerInstance(getProjectPath, getRootPath, setActiveProject);
+      const mcpInst = createMcpServerInstance(getProjectPath, getRootPath, setActiveProject, getTeamTasksDir);
       transports.set(transport.sessionId, transport);
       res.on('close', () => { transports.delete(transport.sessionId); });
       await mcpInst.connect(transport);
