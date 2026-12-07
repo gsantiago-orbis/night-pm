@@ -403,6 +403,115 @@ describe('notification asked for the proposals', () => {
   });
 });
 
+describe('list view', () => {
+  const openList = async () => {
+    setup();
+    await screen.findByRole('listitem', { name: 'Ana' });
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    return screen.findByRole('table', { name: 'Tasks' });
+  };
+  const rowTitles = (table: HTMLElement) => within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[1].textContent);
+
+  it('lists the open tasks soonest-due first, tasks without a date last', async () => {
+    const table = await openList();
+    expect(rowTitles(table)).toEqual(['Write spec', 'Orphan', 'Plan offsite', 'Review API']);
+  });
+  it('sorts by a column and flips the direction on a second click', async () => {
+    const table = await openList();
+    fireEvent.click(within(table).getByRole('button', { name: 'Title' }));
+    expect(rowTitles(table)).toEqual(['Orphan', 'Plan offsite', 'Review API', 'Write spec']);
+    expect(within(table).getByRole('columnheader', { name: 'Title' }).getAttribute('aria-sort')).toBe('ascending');
+    fireEvent.click(within(table).getByRole('button', { name: 'Title' }));
+    expect(rowTitles(table)).toEqual(['Write spec', 'Review API', 'Plan offsite', 'Orphan']);
+    expect(within(table).getByRole('columnheader', { name: 'Title' }).getAttribute('aria-sort')).toBe('descending');
+  });
+  it('opens a task from its title', async () => {
+    const table = await openList();
+    fireEvent.click(within(table).getByRole('button', { name: 'Orphan' }));
+    expect(await screen.findByRole('dialog', { name: 'Edit task' })).toBeTruthy();
+  });
+  it('changes the status and assignee of several selected tasks, one save each', async () => {
+    const table = await openList();
+    fireEvent.click(within(table).getByLabelText('Select Orphan'));
+    fireEvent.click(within(table).getByLabelText('Select Plan offsite'));
+    const bar = await screen.findByRole('region', { name: 'Selected tasks' });
+    expect(within(bar).getByText('2 selected')).toBeTruthy();
+    fireEvent.change(within(bar).getByLabelText('Assign to'), { target: { value: 'Dee' } });
+    fireEvent.click(within(bar).getByRole('button', { name: /Apply to 2/ }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(2));
+    expect(api.save).toHaveBeenCalledWith({ scope: 'project', id: 'Orphan', expectedHash: 'h-Orphan', fields: { assignee: 'Dee' } });
+    expect(api.save).toHaveBeenCalledWith({ scope: 'team', id: 'Plan offsite', expectedHash: 'h-Plan offsite', fields: { assignee: 'Dee' } });
+    expect((await screen.findByRole('status')).textContent).toMatch(/Changed 2 tasks/);
+  });
+  it('select all, then archive asks first and deletes each with confirmation', async () => {
+    const table = await openList();
+    fireEvent.click(within(table).getByLabelText('Select all tasks'));
+    const bar = await screen.findByRole('region', { name: 'Selected tasks' });
+    expect(within(bar).getByText('4 selected')).toBeTruthy();
+    fireEvent.click(within(bar).getByRole('button', { name: /Delete…/ }));
+    expect(api.delete).not.toHaveBeenCalled();
+    fireEvent.click(within(bar).getByRole('button', { name: 'Archive 4' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledTimes(4));
+    expect(api.delete).toHaveBeenCalledWith({ scope: 'project', id: 'Orphan', expectedHash: 'h-Orphan' }, true);
+  });
+  it('reports how many could not be changed and keeps going', async () => {
+    api.save.mockResolvedValueOnce({ ok: false, error: 'changed elsewhere' });
+    const table = await openList();
+    fireEvent.click(within(table).getByLabelText('Select all tasks'));
+    const bar = await screen.findByRole('region', { name: 'Selected tasks' });
+    fireEvent.change(within(bar).getByLabelText('Assign to'), { target: { value: 'Dee' } });
+    fireEvent.click(within(bar).getByRole('button', { name: /Apply to 4/ }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(4));
+    expect((await screen.findByRole('status')).textContent).toMatch(/1 of 4 could not be changed/);
+  });
+  it('Apply stays off until something is chosen', async () => {
+    const table = await openList();
+    fireEvent.click(within(table).getByLabelText('Select Orphan'));
+    const bar = await screen.findByRole('region', { name: 'Selected tasks' });
+    expect((within(bar).getByRole('button', { name: /Apply to 1/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('calendar view', () => {
+  it('shows a task on its due day and says how many have no date', async () => {
+    const day = new Date();
+    const due = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-12`;
+    setup({ tasks: [task({ title: 'Ship it', due }), task({ title: 'Someday' })] });
+    await screen.findByText('Ship it');
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
+    const grid = await screen.findByRole('grid', { name: 'Calendar' });
+    const cell = within(grid).getAllByRole('gridcell').find((c) => c.getAttribute('aria-label') === due) as HTMLElement;
+    expect(within(cell).getByText('Ship it')).toBeTruthy();
+    expect(screen.getByText(/1 task with no due date are not shown/)).toBeTruthy();
+  });
+  it('moves between months and opens a task from its day', async () => {
+    const day = new Date();
+    const due = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-15`;
+    setup({ tasks: [task({ title: 'Mid-month', due })] });
+    await screen.findByText('Mid-month');
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
+    const grid = await screen.findByRole('grid', { name: 'Calendar' });
+    fireEvent.click(within(grid).getByRole('button', { name: 'Mid-month' }));
+    expect(await screen.findByRole('dialog', { name: 'Edit task' })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Back to tasks/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+    expect(within(await screen.findByRole('grid', { name: 'Calendar' })).queryByRole('button', { name: 'Mid-month' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    expect(within(await screen.findByRole('grid', { name: 'Calendar' })).getByRole('button', { name: 'Mid-month' })).toBeTruthy();
+  });
+  it('folds a crowded day to three tasks and expands it on request', async () => {
+    const day = new Date();
+    const due = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-10`;
+    setup({ tasks: ['A', 'B', 'C', 'D', 'E'].map((t) => task({ title: `Task ${t}`, due })) });
+    await screen.findByText('Task A');
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
+    const grid = await screen.findByRole('grid', { name: 'Calendar' });
+    expect(within(grid).queryByText('Task E')).toBeNull();
+    fireEvent.click(within(grid).getByRole('button', { name: '+2 more' }));
+    expect(within(grid).getByText('Task E')).toBeTruthy();
+  });
+});
+
 describe('who are you', () => {
   it('asks for a name when none is set, and saving it enables Mine', async () => {
     settings.get.mockResolvedValue({ myName: '' });

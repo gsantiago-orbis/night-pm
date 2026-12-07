@@ -7,12 +7,15 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '../../store';
+import type { TaskFields } from '../../types';
 import { UNASSIGNED, filterTasks, groupByAssignee, memberKey, parseIdentities, type Task, type TaskScope } from '../../../shared/tasks';
 import { ArchivedDialog } from './ArchivedDialog';
 import { ConflictDialog } from './ConflictDialog';
 import { ReportDialog } from './ReportDialog';
 import { ProposalsDialog } from './ProposalsDialog';
 import { TaskBoard, type GroupBy, type Move } from './TaskBoard';
+import { TaskCalendar } from './TaskCalendar';
+import { TaskList } from './TaskList';
 import { TaskEditor, type NewTaskDefaults } from './TaskEditor';
 import { useTasks } from './useTasks';
 
@@ -31,6 +34,7 @@ export function TasksView({ onClose }: TasksViewProps) {
   const [scope, setScope] = useState<TaskScope | 'all'>('all');
   const [assignee, setAssignee] = useState('');
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<'board' | 'list' | 'calendar'>('board');
   const [showDone, setShowDone] = useState(false);
   const [mineOnly, setMineOnly] = useState(false);
   const [myName, setMyName] = useState('');
@@ -61,7 +65,7 @@ export function TasksView({ onClose }: TasksViewProps) {
 
   const scopes = { project: dirs.project !== null, team: dirs.team !== null };
   const members = useMemo(() => groupByAssignee(tasks, { includeDone: true }).map((c) => c.assignee).filter((a) => a !== UNASSIGNED), [tasks]);
-  const visible = useMemo(() => filterTasks(tasks, { scope, assignee: groupBy === 'status' ? assignee : '', query, showDone, mine: mineOnly && identities.length > 0 ? identities : undefined }), [tasks, scope, assignee, groupBy, query, showDone, mineOnly, identities]);
+  const visible = useMemo(() => filterTasks(tasks, { scope, assignee: view !== 'board' || groupBy === 'status' ? assignee : '', query, showDone, mine: mineOnly && identities.length > 0 ? identities : undefined }), [tasks, scope, assignee, view, groupBy, query, showDone, mineOnly, identities]);
   const openCount = tasks.filter((t) => t.status !== 'done').length;
 
   async function move(task: Task, change: Move) {
@@ -74,6 +78,33 @@ export function TasksView({ onClose }: TasksViewProps) {
     } catch (err) {
       setMoveError(err instanceof Error ? err.message : 'Could not move the task.');
     }
+  }
+
+  /** The same change for every picked task, one at a time (each save checks its own file). Returns how many failed. */
+  async function bulkChange(picked: Task[], change: TaskFields): Promise<number> {
+    let failed = 0;
+    for (const task of picked) {
+      try {
+        const result = await window.appAPI.tasks.save({ scope: task.scope, id: task.id, expectedHash: task.hash, fields: change });
+        if (!result.ok) failed++;
+      } catch {
+        failed++;
+      }
+    }
+    return failed;
+  }
+
+  async function bulkArchive(picked: Task[]): Promise<number> {
+    let failed = 0;
+    for (const task of picked) {
+      try {
+        const result = await window.appAPI.tasks.delete({ scope: task.scope, id: task.id, expectedHash: task.hash }, true);
+        if (!result.ok) failed++;
+      } catch {
+        failed++;
+      }
+    }
+    return failed;
   }
 
   async function saveName() {
@@ -166,19 +197,35 @@ export function TasksView({ onClose }: TasksViewProps) {
       </header>
 
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-        <div role="group" aria-label="Group by" className="inline-flex overflow-hidden rounded-md border border-border text-xs">
-          {([['member', 'By member'], ['status', 'By status']] as const).map(([value, label]) => (
+        <div role="group" aria-label="View" className="inline-flex overflow-hidden rounded-md border border-border text-xs">
+          {([['board', 'Board'], ['list', 'List'], ['calendar', 'Calendar']] as const).map(([value, label]) => (
             <button
               key={value}
               type="button"
-              aria-pressed={groupBy === value}
-              onClick={() => setGroupBy(value)}
-              className={cn('px-3 py-1', groupBy === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent')}
+              aria-pressed={view === value}
+              onClick={() => setView(value)}
+              className={cn('px-3 py-1', view === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent')}
             >
               {label}
             </button>
           ))}
         </div>
+
+        {view === 'board' && (
+          <div role="group" aria-label="Group by" className="inline-flex overflow-hidden rounded-md border border-border text-xs">
+            {([['member', 'By member'], ['status', 'By status']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={groupBy === value}
+                onClick={() => setGroupBy(value)}
+                className={cn('px-3 py-1', groupBy === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <button
           type="button"
@@ -202,7 +249,7 @@ export function TasksView({ onClose }: TasksViewProps) {
           </Select>
         )}
 
-        {groupBy === 'status' && (
+        {(view !== 'board' || groupBy === 'status') && (
           <Select value={assignee || ALL} onValueChange={(v) => setAssignee(v === ALL ? '' : v)}>
             <SelectTrigger aria-label="Member" className="h-7 w-36 text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -285,7 +332,13 @@ export function TasksView({ onClose }: TasksViewProps) {
         ) : !loaded ? (
           <p className="p-8 text-center text-sm text-muted-foreground">Loading tasks…</p>
         ) : (
+          view === 'list' ? (
+            <TaskList tasks={visible} today={today} members={members} onOpen={(task) => setEditing({ task })} onBulkChange={bulkChange} onBulkArchive={bulkArchive} />
+          ) : view === 'calendar' ? (
+            <TaskCalendar tasks={visible} today={today} onOpen={(task) => setEditing({ task })} />
+          ) : (
           <TaskBoard tasks={visible} allTasks={tasks} groupBy={groupBy} showDone={showDone} today={today} onOpen={(task) => setEditing({ task })} onDelete={setDeleting} onMove={(task, change) => void move(task, change)} onReorder={(changes) => void reorder(changes)} />
+          )
         )}
       </div>
 
