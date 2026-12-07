@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -7,7 +8,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { STATUS_LABELS, TASK_PRIORITIES, TASK_REPEATS, TASK_STATUSES, relationProblem, type Task, type TaskPriority, type TaskRepeat, type TaskScope, type TaskStatus } from '../../../shared/tasks';
 import { LinksField, useLinksDraft } from './LinksField';
-import { trashLabel } from '../../lib/platform';
 
 export interface NewTaskDefaults {
   scope: TaskScope;
@@ -105,10 +105,10 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
         <DialogHeader>
-          <DialogTitle>{task ? 'Edit task' : 'New task'}</DialogTitle>
-          <DialogDescription>{task ? `${task.scope === 'team' ? 'Team' : 'Project'} task · ${task.file}` : 'Saved as one markdown file.'}</DialogDescription>
+          <DialogTitle className="pr-6">{task ? 'Edit task' : 'New task'}</DialogTitle>
+          <DialogDescription className="break-all pr-6">{task ? `${task.scope === 'team' ? 'Team' : 'Project'} task · ${task.file}` : 'Saved as one markdown file.'}</DialogDescription>
         </DialogHeader>
 
         <form
@@ -120,7 +120,7 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
             <Input id="task-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
             <div className="space-y-1.5">
               <Label>Status</Label>
               <Select value={status} onValueChange={(v) => setStatus(v as TaskStatus)}>
@@ -149,7 +149,7 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
             <div className="space-y-1.5">
               <Label htmlFor="task-remind">Remind me</Label>
               <Input id="task-remind" type="datetime-local" value={remind} onChange={(e) => setRemind(e.target.value)} />
@@ -168,10 +168,10 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
               <div className="col-span-2 space-y-1.5">
                 <Label>Subtask of</Label>
                 <Select value={parent || NO_PARENT} onValueChange={(v) => setParent(v === NO_PARENT ? '' : v)}>
-                  <SelectTrigger aria-label="Subtask of"><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label="Subtask of" className="w-full min-w-0 [&>span]:truncate"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NO_PARENT}>Not a subtask</SelectItem>
-                    {parents.map((t) => <SelectItem key={t.id} value={t.id}>{t.title}</SelectItem>)}
+                    {parents.map((t) => <SelectItem key={t.id} value={t.id} className="max-w-[28rem]"><span className="truncate">{t.title}</span></SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -179,17 +179,17 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
           </div>
 
           {dependencies.length > 0 && (
-            <fieldset className="space-y-1.5">
+            <fieldset className="min-w-0 space-y-1.5">
               <legend className="text-sm font-medium">Waits for</legend>
               <div className="max-h-28 space-y-1 overflow-y-auto rounded-md border border-border p-2 text-xs">
                 {dependencies.map((t) => (
-                  <label key={t.id} className="flex items-center gap-2">
+                  <label key={t.id} className="flex items-start gap-2">
                     <input
                       type="checkbox"
                       checked={blockedBy.includes(t.id)}
                       onChange={(e) => setBlockedBy((cur) => (e.target.checked ? [...cur, t.id] : cur.filter((id) => id !== t.id)))}
                     />
-                    <span className={t.status === 'done' ? 'text-muted-foreground line-through' : ''}>{t.title}</span>
+                    <span className={cn('min-w-0 break-words', t.status === 'done' && 'text-muted-foreground line-through')}>{t.title}</span>
                   </label>
                 ))}
               </div>
@@ -217,7 +217,7 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
                     <li key={`${c.at}-${i}`}>
                       <span className="font-medium text-foreground">{c.by || 'someone'}</span>
                       <span className="text-muted-foreground"> · {c.at.slice(0, 16).replace('T', ' ')}</span>
-                      <p className="whitespace-pre-wrap text-foreground">{c.text}</p>
+                      <p className="whitespace-pre-wrap break-words text-foreground">{c.text}</p>
                     </li>
                   ))}
                 </ul>
@@ -227,7 +227,7 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
           )}
 
           {!task && scopes.project && scopes.team && (
-            <fieldset className="space-y-1.5">
+            <fieldset className="min-w-0 space-y-1.5">
               <legend className="text-sm font-medium">Save in</legend>
               <div className="flex gap-4 text-xs">
                 {(['project', 'team'] as const).map((s) => (
@@ -242,13 +242,13 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
 
           {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>}
 
-          <DialogFooter className="items-center sm:justify-between">
+          <DialogFooter className="flex-wrap items-center gap-2 sm:justify-between">
             {task ? (
               confirmingDelete ? (
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="text-muted-foreground">Move this task to the {trashLabel.replace('Move to ', '')}?</span>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-muted-foreground">Move this task to the archive?</span>
                   <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmingDelete(false)}>Keep</Button>
-                  <Button type="button" variant="destructive" size="sm" disabled={saving} onClick={() => void remove()}>{trashLabel}</Button>
+                  <Button type="button" variant="destructive" size="sm" disabled={saving} onClick={() => void remove()}>Archive task</Button>
                 </div>
               ) : (
                 <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmingDelete(true)}>Delete…</Button>

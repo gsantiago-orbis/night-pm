@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { DownloadSimple, FileText, Kanban, MagnifyingGlass, Plus, Tray, WarningCircle, X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,8 @@ export function TasksView({ onClose }: TasksViewProps) {
   const [showProblems, setShowProblems] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Task | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [today] = useState(() => format(new Date(), 'yyyy-MM-dd'));
 
   useEffect(() => {
@@ -61,6 +64,22 @@ export function TasksView({ onClose }: TasksViewProps) {
       if (!result.ok) setMoveError(result.error);
     } catch (err) {
       setMoveError(err instanceof Error ? err.message : 'Could not move the task.');
+    }
+  }
+
+  async function archive(task: Task) {
+    setDeleteBusy(true);
+    setMoveError(null);
+    setNotice(null);
+    try {
+      const result = await window.appAPI.tasks.delete({ scope: task.scope, id: task.id, expectedHash: task.hash }, true);
+      if (!result.ok) setMoveError(result.error ?? 'Could not delete the task.');
+      else setNotice(`Deleted “${task.title}”. It was moved to .archive/tasks, so it can be restored by moving the file back.`);
+    } catch (err) {
+      setMoveError(err instanceof Error ? err.message : 'Could not delete the task.');
+    } finally {
+      setDeleteBusy(false);
+      setDeleting(null);
     }
   }
 
@@ -225,7 +244,7 @@ export function TasksView({ onClose }: TasksViewProps) {
         ) : !loaded ? (
           <p className="p-8 text-center text-sm text-muted-foreground">Loading tasks…</p>
         ) : (
-          <TaskBoard tasks={visible} allTasks={tasks} groupBy={groupBy} showDone={showDone} today={today} onOpen={(task) => setEditing({ task })} onMove={(task, change) => void move(task, change)} onReorder={(changes) => void reorder(changes)} />
+          <TaskBoard tasks={visible} allTasks={tasks} groupBy={groupBy} showDone={showDone} today={today} onOpen={(task) => setEditing({ task })} onDelete={setDeleting} onMove={(task, change) => void move(task, change)} onReorder={(changes) => void reorder(changes)} />
         )}
       </div>
 
@@ -240,6 +259,20 @@ export function TasksView({ onClose }: TasksViewProps) {
           scopes={scopes}
           onClose={() => setEditing(null)}
         />
+      )}
+      {deleting && (
+        <Dialog open onOpenChange={(open) => { if (!open && !deleteBusy) setDeleting(null); }}>
+          <DialogContent className="max-w-sm [&>*]:min-w-0">
+            <DialogHeader>
+              <DialogTitle>Delete this task?</DialogTitle>
+              <DialogDescription className="break-words">“{deleting.title}” moves to the archive folder (.archive/tasks) in {deleting.scope === 'team' ? 'the team folder' : 'this project'}. Nothing is erased.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="ghost" disabled={deleteBusy} onClick={() => setDeleting(null)}>Keep it</Button>
+              <Button variant="destructive" disabled={deleteBusy} onClick={() => void archive(deleting)}>Delete task</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
       {showConflicts && <ConflictDialog conflicts={conflicts} onClose={() => setShowConflicts(false)} />}
       {showReport && <ReportDialog tasks={tasks} canSave={scopes.project} onClose={() => setShowReport(false)} />}

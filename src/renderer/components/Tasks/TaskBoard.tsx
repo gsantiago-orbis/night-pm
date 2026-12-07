@@ -16,6 +16,7 @@ interface TaskBoardProps {
   showDone: boolean;
   today: string;
   onOpen: (task: Task) => void;
+  onDelete?: (task: Task) => void;
   onMove: (task: Task, move: Move) => void;
   /** New ranks after a card was dropped into a new place in its own column. */
   onReorder: (changes: Array<{ task: Task; rank: number }>) => void;
@@ -49,7 +50,7 @@ function buildColumns(tasks: Task[], groupBy: GroupBy, showDone: boolean): Colum
   }));
 }
 
-export function TaskBoard({ tasks, allTasks = tasks, groupBy, showDone, today, onOpen, onMove, onReorder }: TaskBoardProps) {
+export function TaskBoard({ tasks, allTasks = tasks, groupBy, showDone, today, onOpen, onDelete, onMove, onReorder }: TaskBoardProps) {
   const [dragging, setDragging] = useState<Task | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const columns = buildColumns(tasks, groupBy, showDone);
@@ -106,6 +107,7 @@ export function TaskBoard({ tasks, allTasks = tasks, groupBy, showDone, today, o
                 progress={subtaskProgress(task, allTasks)}
                 waitingFor={task.status === 'done' ? 0 : openDependencies(task, allTasks).length}
                 onOpen={onOpen}
+                onDelete={onDelete}
                 onDragStart={setDragging}
                 onDropOn={dragging && column.tasks.some((t) => t.id === dragging.id && t.scope === dragging.scope) ? (target) => { reorder(column, dragging, target); setDragging(null); setOver(null); } : undefined}
               />

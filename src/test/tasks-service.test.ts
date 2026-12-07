@@ -176,13 +176,16 @@ describe('deleting needs explicit confirmation', () => {
     expect(trashed).toEqual([]);
     expect(svc.listProposals()).toHaveLength(1);
   });
-  it('with confirmDelete: true moves the file to the Trash and commits the deletion', async () => {
+  it('with confirmDelete: true archives the file (soft delete) and commits the deletion', async () => {
     const file = await seed('a.md', 'id: A\ntitle: One');
     const { proposal } = must(await svc.proposeDelete(dirs, 'A', undefined, 'c'));
     const result = await svc.apply(proposal.id, { confirmDelete: true });
     expect(result.ok).toBe(true);
-    expect(trashed).toEqual([file]);
+    expect(trashed).toEqual([]);
     expect(await files(dirs.project!)).toEqual([]);
+    const archived = path.join(path.dirname(dirs.project!), '.archive', 'tasks');
+    expect(await fs.readdir(archived)).toEqual(['a_deleted.md']);
+    expect(await fs.readFile(path.join(archived, 'a_deleted.md'), 'utf-8')).toContain('One');
     expect(commits).toEqual([{ file, message: 'tasks: delete "One"', body: expect.stringContaining('proposal by c') }]);
   });
 });
@@ -251,15 +254,30 @@ describe('the user\'s own edits from the board', () => {
   it('validates like the agent path does (no unsafe links)', async () => {
     expect((await svc.userSave(dirs, { scope: 'project', fields: { title: 'x', links: [{ url: 'file:///etc/passwd' }] } })).ok).toBe(false);
   });
-  it('delete needs confirmDelete: true and a matching hash, then goes to the Trash', async () => {
+  it('delete needs confirmDelete: true and a matching hash, then moves to .archive/tasks as <name>_deleted.md', async () => {
     const t = must(await svc.userSave(dirs, { scope: 'project', fields: { title: 'Bye' } })).task;
     expect((await svc.userDelete(dirs, { scope: 'project', id: t.id })).ok).toBe(false);
     expect((await svc.userDelete(dirs, { scope: 'project', id: t.id, confirmDelete: 'true' as unknown as boolean })).ok).toBe(false);
     expect((await svc.userDelete(dirs, { scope: 'project', id: t.id, confirmDelete: true, expectedHash: 'deadbeef' })).ok).toBe(false);
     expect(await files(dirs.project!)).toHaveLength(1);
     expect((await svc.userDelete(dirs, { scope: 'project', id: t.id, confirmDelete: true, expectedHash: t.hash })).ok).toBe(true);
-    expect(trashed).toHaveLength(1);
+    expect(trashed).toHaveLength(0);
     expect(await files(dirs.project!)).toEqual([]);
+    const archived = await fs.readdir(path.join(path.dirname(dirs.project!), '.archive', 'tasks'));
+    expect(archived).toHaveLength(1);
+    expect(archived[0]).toMatch(/_deleted\.md$/);
+  });
+  it('never overwrites an earlier archived copy of the same name', async () => {
+    for (let i = 0; i < 2; i++) {
+      await fs.writeFile(path.join(dirs.project!, 'same.md'), `---\nid: S${i}\ntitle: Same\n---\n`);
+      expect((await svc.userDelete(dirs, { scope: 'project', id: `S${i}`, confirmDelete: true })).ok).toBe(true);
+    }
+    expect((await fs.readdir(path.join(path.dirname(dirs.project!), '.archive', 'tasks'))).sort()).toEqual(['same_deleted-2.md', 'same_deleted.md']);
+  });
+  it('archived tasks no longer appear on the board', async () => {
+    const t = must(await svc.userSave(dirs, { scope: 'project', fields: { title: 'Gone' } })).task;
+    await svc.userDelete(dirs, { scope: 'project', id: t.id, confirmDelete: true });
+    expect((await svc.list(dirs)).tasks.map((x) => x.id)).not.toContain(t.id);
   });
 });
 

@@ -82,7 +82,7 @@ function ConflictForm({ conflict }: { conflict: TaskConflict }) {
       ) : (
         <div className="space-y-2" role="group" aria-label="Differences">
           {diffs.map((d) => (
-            <fieldset key={d.key} className="rounded-md border border-border p-2">
+            <fieldset key={d.key} className="min-w-0 rounded-md border border-border p-2">
               <legend className="px-1 text-xs font-medium">{d.label}</legend>
               <div className={cn('grid gap-2', d.kind === 'list' ? 'grid-cols-3' : 'grid-cols-2')}>
                 {(['a', 'b', ...(d.kind === 'list' ? (['both'] as const) : [])] as Pick[]).map((p) => (

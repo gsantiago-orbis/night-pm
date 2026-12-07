@@ -74,7 +74,7 @@ export function useLinksDraft(initial: TaskLink[] = []): LinksDraft {
 /** Attached links as safe anchors (opened in the system browser) with a row to add another. */
 export function LinksField({ draft }: { draft: LinksDraft }) {
   return (
-    <fieldset className="space-y-2">
+    <fieldset className="min-w-0 space-y-2">
       <legend className="text-sm font-medium">Links</legend>
       {draft.links.length > 0 && (
         <ul className="space-y-1">
@@ -82,7 +82,7 @@ export function LinksField({ draft }: { draft: LinksDraft }) {
             <li key={link.url} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-xs">
               <a href={link.url} target="_blank" rel="noreferrer noopener" className="flex min-w-0 flex-1 items-center gap-1.5 text-primary hover:underline">
                 <ArrowSquareOut size={13} className="shrink-0" />
-                <span className="truncate font-medium">{linkLabel(link)}</span>
+                <span className="max-w-[60%] shrink-0 truncate font-medium">{linkLabel(link)}</span>
                 {link.title && <span className="truncate text-muted-foreground">{link.url}</span>}
               </a>
               <Button type="button" variant="ghost" size="icon" className="h-5 w-5 text-muted-foreground hover:text-destructive" aria-label={`Remove link ${linkLabel(link)}`} onClick={() => draft.remove(link.url)}>

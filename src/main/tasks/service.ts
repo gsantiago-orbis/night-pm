@@ -23,6 +23,7 @@ import { mergeVersions, type TaskConflict, type Picks } from '../../shared/confl
 import { isSafeExternalUrl } from '../../shared/url';
 import { DATE_PATTERN, parseTaskFile, serializeTask, validateTaskInput, type TaskInput } from './task-file';
 import {
+  archiveTaskFile,
   dirFor,
   findConflicts,
   hashContent,
@@ -379,7 +380,7 @@ export class TaskService {
           await replaceFile(target, serializeTask({ ...after, updated: now, completed: after.completed ? now : '' }));
           if (stored.before && stored.before.status !== 'done' && after.status === 'done') spawned = await this.spawnNext(dir, after).catch(() => null);
         } else {
-          await this.deps.trash(target);
+          await archiveTaskFile(dir, proposal.scope, proposal.file);
         }
       }
     } catch (err) {
@@ -555,7 +556,7 @@ export class TaskService {
     }
   }
 
-  /** Delete from the board. Moves the file to the Trash; the caller must pass `confirmDelete: true`. */
+  /** Delete from the board. Soft delete: the file moves to `.archive/tasks/<name>_deleted.md`; the caller must pass `confirmDelete: true`. */
   async userDelete(dirs: TaskDirs, req: { scope: TaskScope; id: string; expectedHash?: string; confirmDelete?: boolean }): Promise<Result<object>> {
     if (req.confirmDelete !== true) return fail('Deleting a task needs an explicit confirmation.');
     const located = await this.locate(dirs, req.id, req.scope);
@@ -563,10 +564,10 @@ export class TaskService {
     const { task, dir, raw } = located.found;
     if (req.expectedHash !== undefined && hashContent(raw) !== req.expectedHash) return fail('This task was changed elsewhere. Reload and try again.');
     try {
-      await this.deps.trash(taskPath(dir, task.file));
+      await archiveTaskFile(dir, task.scope, task.file);
       return { ok: true };
     } catch (err) {
-      return fail(err instanceof Error ? err.message : 'Could not move the task to the Trash.');
+      return fail(err instanceof Error ? err.message : 'Could not archive the task.');
     }
   }
 }

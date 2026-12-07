@@ -110,6 +110,35 @@ export async function writeNewFile(filePath: string, content: string): Promise<v
   await fs.writeFile(filePath, content, { encoding: 'utf-8', flag: 'wx' });
 }
 
+/** `<project>/.archive/tasks` (or `.archive/tasks` inside the shared team folder). */
+export function archiveDirFor(dir: string, scope: TaskScope): string {
+  return path.join(scope === 'team' ? dir : path.dirname(dir), '.archive', 'tasks');
+}
+
+/**
+ * Soft delete: move `<name>.md` to `.archive/tasks/<name>_deleted.md`. Nothing is ever overwritten
+ * (a second file with the same name becomes `_deleted-2`), and the task is only removed from its
+ * folder once the archived copy is safely written. Returns the archived path.
+ */
+export async function archiveTaskFile(dir: string, scope: TaskScope, file: string): Promise<string> {
+  const source = path.join(dir, file);
+  const targetDir = archiveDirFor(dir, scope);
+  await fs.mkdir(targetDir, { recursive: true });
+  const base = file.replace(/\.md$/i, '');
+  for (let n = 1; n < 1000; n++) {
+    const dest = path.join(targetDir, `${base}_deleted${n === 1 ? '' : `-${n}`}.md`);
+    try {
+      await fs.copyFile(source, dest, fs.constants.COPYFILE_EXCL);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
+      throw err;
+    }
+    await fs.rm(source);
+    return dest;
+  }
+  throw new Error('Too many archived copies of this task already exist.');
+}
+
 /** Replace a file without ever leaving a half-written one behind (a sync tool may be watching). */
 export async function replaceFile(filePath: string, content: string): Promise<void> {
   const temp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${randomUUID().slice(0, 8)}.tmp`);

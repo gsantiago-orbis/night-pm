@@ -1,4 +1,4 @@
-import { ArrowsClockwise, Bell, CalendarBlank, Hourglass, Link as LinkIcon, ListChecks, WarningCircle } from '@phosphor-icons/react';
+import { ArrowsClockwise, Bell, CalendarBlank, Hourglass, Link as LinkIcon, ListChecks, Trash, WarningCircle } from '@phosphor-icons/react';
 import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { STATUS_LABELS, initials, isOverdue, type Task } from '../../../shared/tasks';
@@ -21,6 +21,8 @@ interface TaskCardProps {
   /** How many tasks it still waits for. */
   waitingFor?: number;
   onOpen: (task: Task) => void;
+  /** Ask to delete (archive) this task; shows a trash button on the card. */
+  onDelete?: (task: Task) => void;
   onDragStart: (task: Task) => void;
   /** Another card was dropped on this one. */
   onDropOn?: (target: Task) => void;
@@ -34,9 +36,10 @@ function dueLabel(due: string): string {
   }
 }
 
-export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, onDragStart, onDropOn }: TaskCardProps) {
+export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, onDelete, onDragStart, onDropOn }: TaskCardProps) {
   const overdue = isOverdue(task, today);
   return (
+    <div className="group relative">
     <button
       type="button"
       draggable
@@ -54,9 +57,9 @@ export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, 
         task.status === 'done' && 'opacity-60',
       )}
     >
-      <div className="flex items-start gap-2">
+      <div className={cn('flex items-start gap-2', onDelete && 'pr-6')}>
         {task.priority && <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', PRIORITY_DOT[task.priority])} title={`${task.priority} priority`} />}
-        <span className={cn('line-clamp-3 text-[13px] font-medium leading-snug text-foreground', task.status === 'done' && 'line-through')}>{task.title}</span>
+        <span className={cn('line-clamp-3 min-w-0 break-words text-[13px] font-medium leading-snug text-foreground', task.status === 'done' && 'line-through')}>{task.title}</span>
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
@@ -116,5 +119,17 @@ export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, 
         )}
       </div>
     </button>
+    {onDelete && (
+      <button
+        type="button"
+        aria-label={`Delete ${task.title}`}
+        title="Delete (moves to the archive)"
+        onClick={() => onDelete(task)}
+        className="absolute right-1.5 top-1.5 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring group-hover:opacity-100"
+      >
+        <Trash size={14} />
+      </button>
+    )}
+    </div>
   );
 }

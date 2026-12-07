@@ -211,6 +211,28 @@ describe('editing a task and its links', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(api.save).toHaveBeenCalledWith({ scope: 'team', id: undefined, expectedHash: undefined, fields: expect.objectContaining({ title: 'Brand new', assignee: 'Dee', status: 'todo' }) }));
   });
+  it('a card has a delete button on the board that asks first, then deletes with confirmation', async () => {
+    setup();
+    await screen.findByText('Orphan');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Orphan' }));
+    expect(api.delete).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/\.archive\/tasks/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep it' }));
+    expect(api.delete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Orphan' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete task' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith({ scope: 'project', id: 'Orphan', expectedHash: 'h-Orphan' }, true));
+    expect((await screen.findByRole('status')).textContent).toMatch(/moved to \.archive\/tasks/);
+  });
+  it('shows why a board delete failed', async () => {
+    api.delete.mockResolvedValueOnce({ ok: false, error: 'This task was changed elsewhere. Reload and try again.' });
+    setup();
+    await screen.findByText('Orphan');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Orphan' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete task' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/changed elsewhere/);
+  });
   it('delete needs a second click, then sends the confirmation', async () => {
     const dialog = await open('Orphan');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete…' }));
@@ -218,7 +240,7 @@ describe('editing a task and its links', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Keep' }));
     expect(within(dialog).getByRole('button', { name: 'Delete…' })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete…' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: /Move to (Trash|Recycle Bin)/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Archive task/ }));
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith({ scope: 'project', id: 'Orphan', expectedHash: 'h-Orphan' }, true));
   });
 });
@@ -259,7 +281,7 @@ describe('proposals inbox', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(api.apply).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole('button', { name: 'Review delete…' }));
-    fireEvent.click(screen.getByRole('button', { name: /Move to (Trash|Recycle Bin)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Archive task/ }));
     await waitFor(() => expect(api.apply).toHaveBeenCalledTimes(1));
     expect(api.apply).toHaveBeenCalledWith('p-9', { confirmDelete: true });
   });
