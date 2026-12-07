@@ -1,0 +1,122 @@
+import { createHash, randomUUID } from 'node:crypto';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import type { Task, TaskProblem, TaskScope } from '../../shared/tasks';
+import { parseTaskFile } from './task-file';
+
+/** Where tasks live: one markdown file per task, directly inside the folder. */
+export interface TaskDirs {
+  /** `<active project>/tasks`, or null when no project is open. */
+  project: string | null;
+  /** The shared team folder from settings, or null when not configured. */
+  team: string | null;
+}
+
+export function dirFor(dirs: TaskDirs, scope: TaskScope): string | null {
+  return scope === 'team' ? dirs.team : dirs.project;
+}
+
+export const hashContent = (raw: string) => createHash('sha256').update(raw).digest('hex');
+
+const TASK_FILE = /^[^/\\\0]+\.md$/i;
+
+/** A task file name is a plain `*.md` name: no folders, no `..`, no hidden files. */
+export function isTaskFileName(name: string): boolean {
+  return TASK_FILE.test(name) && !name.startsWith('.') && name !== '..';
+}
+
+/** Resolve a file inside `dir`, refusing anything that is not a plain task file name. */
+export function taskPath(dir: string, file: string): string {
+  if (!isTaskFileName(file)) throw new Error(`"${file}" is not a valid task file name.`);
+  const resolved = path.join(dir, file);
+  if (path.dirname(resolved) !== path.normalize(dir).replace(/[\\/]+$/, '')) throw new Error(`"${file}" is outside the task folder.`);
+  return resolved;
+}
+
+export function slugify(title: string): string {
+  const slug = title
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+    .replace(/-+$/g, '');
+  return slug || 'task';
+}
+
+export const newTaskId = () => randomUUID();
+
+/** `write-the-spec-1a2b3c4d.md`: readable in a file list, unique because of the id suffix. */
+export function newTaskFileName(title: string, id: string): string {
+  return `${slugify(title)}-${id.replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase()}.md`;
+}
+
+export interface TaskListing {
+  tasks: Task[];
+  problems: TaskProblem[];
+}
+
+/** Read every task file in a folder. A missing folder is an empty list; a bad file is a problem, never a crash. */
+export async function listTasksIn(dir: string, scope: TaskScope): Promise<TaskListing> {
+  let names: string[];
+  try {
+    names = (await fs.readdir(dir)).filter(isTaskFileName).sort((a, b) => a.localeCompare(b));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { tasks: [], problems: [] };
+    return { tasks: [], problems: [{ file: dir, scope, error: err instanceof Error ? err.message : 'Could not read the folder.' }] };
+  }
+  const tasks: Task[] = [];
+  const problems: TaskProblem[] = [];
+  const seen = new Map<string, string>();
+  for (const file of names) {
+    let raw: string;
+    try {
+      raw = await fs.readFile(path.join(dir, file), 'utf-8');
+    } catch (err) {
+      problems.push({ file, scope, error: err instanceof Error ? err.message : 'Could not read the file.' });
+      continue;
+    }
+    const parsed = parseTaskFile(raw, file, scope);
+    if (!parsed.ok) {
+      problems.push({ file, scope, error: parsed.error });
+      continue;
+    }
+    const first = seen.get(parsed.task.id);
+    if (first) {
+      // Sync tools leave "name (conflicted copy).md" files behind. Show them instead of silently hiding one.
+      problems.push({ file, scope, error: `Same id as ${first}. Keep one of the two files.` });
+      continue;
+    }
+    seen.set(parsed.task.id, file);
+    tasks.push({ ...parsed.task, hash: hashContent(raw) });
+  }
+  return { tasks, problems };
+}
+
+export async function readRaw(filePath: string): Promise<string | null> {
+  try {
+    return await fs.readFile(filePath, 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+/** Create a file that must not exist yet. */
+export async function writeNewFile(filePath: string, content: string): Promise<void> {
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(filePath, content, { encoding: 'utf-8', flag: 'wx' });
+}
+
+/** Replace a file without ever leaving a half-written one behind (a sync tool may be watching). */
+export async function replaceFile(filePath: string, content: string): Promise<void> {
+  const temp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${randomUUID().slice(0, 8)}.tmp`);
+  try {
+    await fs.writeFile(temp, content, 'utf-8');
+    await fs.rename(temp, filePath);
+  } catch (err) {
+    await fs.rm(temp, { force: true });
+    throw err;
+  }
+}
