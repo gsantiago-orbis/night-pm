@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { useAppStore } from '../../store';
 import { UNASSIGNED, filterTasks, groupByAssignee, memberKey, parseIdentities, type Task, type TaskScope } from '../../../shared/tasks';
 import { ArchivedDialog } from './ArchivedDialog';
 import { ConflictDialog } from './ConflictDialog';
@@ -34,12 +35,18 @@ export function TasksView({ onClose }: TasksViewProps) {
   const [mineOnly, setMineOnly] = useState(false);
   const [myName, setMyName] = useState('');
   const [editing, setEditing] = useState<Editing>(null);
-  const [showProposals, setShowProposals] = useState(false);
+  const proposalsRequested = useAppStore((st) => st.proposalsRequested);
+  const [showProposalsClicked, setShowProposals] = useState(false);
+  // A notification can ask for the proposals list; it is shown until the user closes it.
+  const showProposals = showProposalsClicked || proposalsRequested;
   const [showReport, setShowReport] = useState(false);
   const [showConflicts, setShowConflicts] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState('');
+  const [nameSkipped, setNameSkipped] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -47,7 +54,7 @@ export function TasksView({ onClose }: TasksViewProps) {
 
   useEffect(() => {
     let alive = true;
-    window.appAPI.settings.get().then((s) => { if (alive) setMyName(s.myName ?? ''); }, () => undefined);
+    window.appAPI.settings.get().then((s) => { if (alive) { setMyName(s.myName ?? ''); setSettingsLoaded(true); } }, () => undefined);
     return () => { alive = false; };
   }, []);
   const identities = useMemo(() => parseIdentities(myName), [myName]);
@@ -66,6 +73,18 @@ export function TasksView({ onClose }: TasksViewProps) {
       if (!result.ok) setMoveError(result.error);
     } catch (err) {
       setMoveError(err instanceof Error ? err.message : 'Could not move the task.');
+    }
+  }
+
+  async function saveName() {
+    const name = nameDraft.trim();
+    if (!name) return;
+    try {
+      await window.appAPI.settings.set({ myName: name });
+      setMyName(name);
+      setNotice(`You are “${name}”. Mine and your reminders now work.`);
+    } catch (err) {
+      setMoveError(err instanceof Error ? err.message : 'Could not save your name.');
     }
   }
 
@@ -229,6 +248,23 @@ export function TasksView({ onClose }: TasksViewProps) {
         </div>
       )}
 
+      {settingsLoaded && !myName.trim() && !nameSkipped && !noFolders && (
+        <div role="region" aria-label="Who are you" className="flex flex-wrap items-center gap-2 border-b border-border bg-tone-yellow/10 px-4 py-2 text-xs text-foreground">
+          <span className="font-medium">Who are you?</span>
+          <span className="text-muted-foreground">Your name, as written on tasks, switches on the Mine filter and your reminders.</span>
+          <Input
+            aria-label="Your name"
+            value={nameDraft}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void saveName(); }}
+            placeholder="e.g. Ana"
+            className="h-7 w-44 text-xs"
+          />
+          <Button size="sm" className="h-7 text-xs" disabled={!nameDraft.trim()} onClick={() => void saveName()}>Save</Button>
+          <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setNameSkipped(true)}>Not now</Button>
+        </div>
+      )}
+
       {notice && (
         <div role="status" className="flex items-center gap-2 border-b border-border bg-primary/10 px-4 py-2 text-xs text-foreground">
           <span className="flex-1">{notice}</span>
@@ -282,7 +318,7 @@ export function TasksView({ onClose }: TasksViewProps) {
       {showArchived && <ArchivedDialog onClose={() => setShowArchived(false)} onRestored={(title) => setNotice(`Restored “${title}” to the board.`)} />}
       {showConflicts && <ConflictDialog conflicts={conflicts} onClose={() => setShowConflicts(false)} />}
       {showReport && <ReportDialog tasks={tasks} canSave={scopes.project} onClose={() => setShowReport(false)} />}
-      {showProposals && <ProposalsDialog proposals={proposals} onClose={() => setShowProposals(false)} />}
+      {showProposals && <ProposalsDialog proposals={proposals} onClose={() => { setShowProposals(false); useAppStore.getState().requestProposals(false); }} />}
     </div>
   );
 }

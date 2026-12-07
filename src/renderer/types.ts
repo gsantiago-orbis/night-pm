@@ -162,6 +162,7 @@ export interface AppSettings {
   myName: string;
   remindersEnabled: boolean;
   reminderHour: number;
+  runInBackground: boolean;
   theme: 'light' | 'dark';
 }
 
@@ -246,8 +247,8 @@ export interface TasksAPI {
   saveReport: (content: string, date: string) => Promise<{ ok: true; path: string } | { ok: false; error: string }>;
   /** Fires when task files or pending proposals change. Returns an unsubscribe function. */
   onChanged: (callback: () => void) => () => void;
-  /** Fires when the user clicks a reminder notification. */
-  onOpen: (callback: () => void) => () => void;
+  /** Fires when the user clicks a notification; `proposals` means the proposals list was wanted. */
+  onOpen: (callback: (target?: string) => void) => () => void;
 }
 
 export interface TaskFields {

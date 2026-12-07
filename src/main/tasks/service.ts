@@ -180,6 +180,12 @@ export class TaskService {
     return () => this.events.off('changed', listener);
   }
 
+  /** Called when a new proposal arrives (not when one is applied or rejected). Returns an unsubscribe function. */
+  onProposed(listener: (proposal: Proposal) => void): () => void {
+    this.events.on('proposed', listener);
+    return () => this.events.off('proposed', listener);
+  }
+
   private changed() {
     this.persist();
     this.events.emit('changed');
@@ -249,6 +255,7 @@ export class TaskService {
     };
     this.pending.set(proposal.id, { ...stored, proposal });
     this.changed();
+    this.events.emit('proposed', proposal);
     return proposal;
   }
 

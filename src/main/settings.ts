@@ -156,6 +156,8 @@ export interface AppSettings {
   remindersEnabled: boolean;
   /** Local hour (0-23) when due-today and overdue reminders fire. */
   reminderHour: number;
+  /** Start at login and keep running (tray) when the window is closed, so reminders still fire. */
+  runInBackground: boolean;
   theme: 'light' | 'dark';
 }
 
@@ -191,6 +193,7 @@ const DISK_DEFAULTS: PersistedSettings = {
   myName: '',
   remindersEnabled: true,
   reminderHour: 9,
+  runInBackground: false,
   theme: 'light',
 };
 

@@ -40,7 +40,7 @@ const api = {
   onChanged: vi.fn(() => () => undefined),
 };
 
-const settings = { get: vi.fn() };
+const settings = { get: vi.fn(), set: vi.fn(async () => undefined) };
 
 function setup(opts: { conflicts?: TaskConflict[]; tasks?: Task[]; proposals?: Proposal[]; dirs?: { project: string | null; team: string | null }; problems?: Array<{ file: string; scope: 'project' | 'team'; error: string }> } = {}) {
   api.list.mockResolvedValue({ conflicts: opts.conflicts ?? [], tasks: opts.tasks ?? TASKS, problems: opts.problems ?? [], dirs: opts.dirs ?? { project: '/p/tasks', team: '/team' } });
@@ -290,6 +290,11 @@ describe('proposals inbox', () => {
     expect(within(dialog).getByText('doing')).toBeTruthy();
     expect(within(dialog).getByText('done')).toBeTruthy();
   });
+  it('shows when a proposal expires', async () => {
+    setup({ proposals: [proposal({})] });
+    fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
+    expect((await screen.findByRole('dialog')).textContent).toMatch(/expires in/);
+  });
   it('apply sends only the id (no delete confirmation) and reports the commit', async () => {
     setup({ proposals: [proposal({})] });
     fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
@@ -384,6 +389,42 @@ describe('proposals inbox', () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
     expect(await screen.findByText(/No changes are waiting/)).toBeTruthy();
+  });
+});
+
+describe('notification asked for the proposals', () => {
+  it('opens the proposals list when the app was told to', async () => {
+    const { useAppStore } = await import('../renderer/store');
+    useAppStore.getState().requestProposals(true);
+    setup({ proposals: [proposal({})] });
+    expect(await screen.findByRole('dialog', { name: 'Proposed changes' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(useAppStore.getState().proposalsRequested).toBe(false));
+  });
+});
+
+describe('who are you', () => {
+  it('asks for a name when none is set, and saving it enables Mine', async () => {
+    settings.get.mockResolvedValue({ myName: '' });
+    setup();
+    const region = await screen.findByRole('region', { name: 'Who are you' });
+    expect((screen.getByRole('button', { name: 'Mine' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(region).getByLabelText('Your name'), { target: { value: 'Ana' } });
+    fireEvent.click(within(region).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(settings.set).toHaveBeenCalledWith({ myName: 'Ana' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Who are you' })).toBeNull());
+    expect((screen.getByRole('button', { name: 'Mine' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+  it('can be dismissed, and does not appear when a name is already set', async () => {
+    settings.get.mockResolvedValue({ myName: '' });
+    setup();
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Who are you' })).getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByRole('region', { name: 'Who are you' })).toBeNull();
+    cleanup();
+    settings.get.mockResolvedValue({ myName: 'ana' });
+    setup();
+    await screen.findByRole('listitem', { name: 'Ana' });
+    expect(screen.queryByRole('region', { name: 'Who are you' })).toBeNull();
   });
 });
 

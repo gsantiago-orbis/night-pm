@@ -103,9 +103,9 @@ contextBridge.exposeInMainWorld("appAPI", {
       ipcRenderer.on("tasks:changed", handler);
       return () => { ipcRenderer.removeListener("tasks:changed", handler); };
     },
-    /** Fires when the user clicks a reminder notification. */
-    onOpen: (callback: () => void) => {
-      const handler = () => callback();
+    /** Fires when the user clicks a notification; `proposals` means the proposals list was wanted. */
+    onOpen: (callback: (target?: string) => void) => {
+      const handler = (_event: unknown, target?: string) => callback(typeof target === 'string' ? target : undefined);
       ipcRenderer.on("tasks:open", handler);
       return () => { ipcRenderer.removeListener("tasks:open", handler); };
     },

@@ -1,7 +1,10 @@
-import { app, BrowserWindow, ipcMain, Menu, Notification, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, Notification, shell, Tray } from 'electron';
+import { describeNewProposals } from './shared/proposal-digest';
+import type { Proposal } from './shared/tasks';
+import { loginItemOptions, quitWhenWindowsClosed, startedHidden } from './main/background';
 import started from 'electron-squirrel-startup';
 import { registerIpcHandlers } from './main/ipc-handlers';
-import { createMainWindow, getMainWindow, getThoughtsWindow, registerWindowIpc } from './main/windows';
+import { createMainWindow, getAppIcon, getMainWindow, getThoughtsWindow, registerWindowIpc } from './main/windows';
 import { registerShortcuts, unregisterShortcuts } from './main/shortcuts';
 import { startConversation, sendFollowup, stopConversation, listSessions, getActiveProviderId } from './main/engine';
 import { getSetting, loadSettings, saveSettings } from './main/settings';
@@ -81,8 +84,11 @@ app.on('ready', () => {
   registerTaskIpc(() => resolveTaskDirs(activeProjectPath, getSetting('teamTasksFolder')));
   registerWindowIpc();
   registerShortcuts();
-  createMainWindow();
+  const hidden = startedHidden(process.argv, app.getLoginItemSettings().wasOpenedAtLogin && getSetting('runInBackground'));
+  createMainWindow({ hidden });
+  applyBackgroundSetting();
   startReminders();
+  startProposalNotifications();
 
   const settings = await loadSettings();
   // A saved selection that is no longer a project is forgotten, and cleared from the settings.
@@ -92,7 +98,9 @@ app.on('ready', () => {
   ipcMain.handle('settings:get', () => loadSettings());
   ipcMain.handle('settings:set', async (_event, newSettings: Record<string, unknown>) => {
     if (typeof newSettings.lastProjectPath === 'string') rootDirPath = newSettings.lastProjectPath;
-    return saveSettings(newSettings as Parameters<typeof saveSettings>[0]);
+    const saved = await saveSettings(newSettings as Parameters<typeof saveSettings>[0]);
+    if ('runInBackground' in newSettings) applyBackgroundSetting();
+    return saved;
   });
 
   // Only project folders (containing BRAND.projectFile) may become active. Returns whether it was accepted.
@@ -236,8 +244,33 @@ app.on('ready', () => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (quitWhenWindowsClosed(process.platform, getSetting('runInBackground'))) app.quit();
 });
+
+let tray: Tray | null = null;
+
+/** Start-at-login and the tray icon follow the "Keep running in the background" setting. */
+function applyBackgroundSetting() {
+  const on = getSetting('runInBackground');
+  if (app.isPackaged) app.setLoginItemSettings(loginItemOptions(on));
+  if (on && process.platform !== 'darwin' && !tray) {
+    const icon = getAppIcon();
+    if (!icon) return;
+    tray = new Tray(icon.resize({ width: 16, height: 16 }));
+    tray.setToolTip(BRAND.displayName);
+    const show = () => {
+      const win = getMainWindow() ?? createMainWindow();
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    };
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: `Open ${BRAND.displayName}`, click: show }, { type: 'separator' }, { label: 'Quit', click: () => app.quit() }]));
+    tray.on('click', show);
+  } else if (!on && tray) {
+    tray.destroy();
+    tray = null;
+  }
+}
 
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
@@ -249,6 +282,37 @@ app.on('will-quit', () => {
   stopConversation('console');
   stopMcpHttpServer().catch((e) => console.error('[MCP HTTP] Error stopping:', e));
 });
+
+/**
+ * A desktop notification when an agent proposes changes, so a proposal is not only a badge nobody sees
+ * (they expire after 24 hours). Proposals that arrive within a few seconds share one notification, and
+ * nothing is shown while the window is already in front of the user.
+ */
+function startProposalNotifications() {
+  let batch: Proposal[] = [];
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  taskService.onProposed((proposal) => {
+    batch.push(proposal);
+    if (timer) return;
+    timer = setTimeout(() => {
+      const arrived = batch;
+      batch = [];
+      timer = null;
+      const win = getMainWindow();
+      if (win?.isFocused() || !Notification.isSupported()) return;
+      const { title, body } = describeNewProposals(arrived);
+      const n = new Notification({ title, body });
+      n.on('click', () => {
+        const target = getMainWindow() ?? createMainWindow();
+        if (target.isMinimized()) target.restore();
+        target.show();
+        target.focus();
+        target.webContents.send('tasks:open', 'proposals');
+      });
+      n.show();
+    }, 4_000);
+  });
+}
 
 /** Desktop reminders for the user's own tasks: checked every minute and again whenever the board changes. */
 function startReminders() {

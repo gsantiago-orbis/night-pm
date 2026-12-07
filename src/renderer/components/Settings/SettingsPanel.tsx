@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   myName: '',
   remindersEnabled: true,
   reminderHour: 9,
+  runInBackground: false,
 };
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
@@ -266,6 +267,11 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
               />
               <span className="text-muted-foreground">h (24-hour clock, local time)</span>
             </div>
+            <label className="flex items-center gap-2 pt-1 text-xs">
+              <input type="checkbox" checked={settings.runInBackground} onChange={(e) => update('runInBackground', e.target.checked)} />
+              Keep running in the background
+            </label>
+            <p className="text-[11px] text-muted-foreground">Starts FalconPM at login and keeps it in the tray when you close the window, so reminders still arrive. Reminders only fire while the app is running.</p>
           </div>
           <div className="space-y-1.5">
             <Label>Shared task folder</Label>

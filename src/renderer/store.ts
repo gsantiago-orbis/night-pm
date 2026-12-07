@@ -3,6 +3,9 @@ import type { OpenFile, DirEntry } from './types';
 import { flushPendingSaves, hasPendingSave } from './pendingSaves';
 
 interface AppState {
+  /** Set when a notification asked for the proposals list; the Tasks view opens it and clears this. */
+  proposalsRequested: boolean;
+  requestProposals: (requested: boolean) => void;
   rootPath: string | null;
   selectedProjectPath: string | null;
   projectPaths: string[];
@@ -60,6 +63,8 @@ function closeWhere(
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
+  proposalsRequested: false,
+  requestProposals: (requested) => set({ proposalsRequested: requested }),
   rootPath: null,
   selectedProjectPath: null,
   projectPaths: [],

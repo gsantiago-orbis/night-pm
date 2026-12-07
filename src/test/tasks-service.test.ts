@@ -190,6 +190,20 @@ describe('deleting needs explicit confirmation', () => {
   });
 });
 
+describe('proposal events', () => {
+  it('announces a new proposal, but not an apply or a reject', async () => {
+    await seed('a.md', 'id: A\ntitle: One');
+    const seen: string[] = [];
+    svc.onProposed((p) => seen.push(p.title));
+    const { proposal } = must(await svc.proposeUpdate(dirs, 'A', undefined, { title: 'Two' }, 'c'));
+    expect(seen).toEqual(['Two']);
+    await svc.apply(proposal.id);
+    const second = must(await svc.proposeUpdate(dirs, 'A', undefined, { title: 'Three' }, 'c'));
+    svc.reject(second.proposal.id);
+    expect(seen).toHaveLength(2);
+  });
+});
+
 describe('proposals lifecycle', () => {
   it('can be rejected, and notify listeners', async () => {
     const listener = vi.fn();

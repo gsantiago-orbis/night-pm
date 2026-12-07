@@ -204,7 +204,7 @@ export function ProposalsDialog({ proposals, onClose }: ProposalsDialogProps) {
                   <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', KIND[proposal.kind].tone)}>{KIND[proposal.kind].label}</span>
                   <span className="min-w-0 break-words text-base font-medium text-foreground">{proposal.title}</span>
                   <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                    <Robot size={12} /> {proposal.proposedBy} · {formatDistanceToNow(parseISO(proposal.createdAt), { addSuffix: true })}
+                    <Robot size={12} /> {proposal.proposedBy} · {formatDistanceToNow(parseISO(proposal.createdAt), { addSuffix: true })} · expires in {formatDistanceToNow(parseISO(proposal.expiresAt))}
                     {proposal.scope === 'team' && <span className="ml-1 rounded bg-secondary px-1 uppercase">Team</span>}
                   </span>
                 </div>

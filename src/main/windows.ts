@@ -6,7 +6,7 @@ import { isSafeExternalUrl } from './external-url';
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_NAME: string;
 
-function getAppIcon() {
+export function getAppIcon() {
   const iconPath = path.join(app.getAppPath(), "images", "icon.png");
   try {
     return nativeImage.createFromPath(iconPath);
@@ -42,7 +42,7 @@ export function getThoughtsWindow() {
   return thoughtsWindow;
 }
 
-export function createMainWindow() {
+export function createMainWindow(opts: { hidden?: boolean } = {}) {
   const icon = getAppIcon();
 
   mainWindow = new BrowserWindow({
@@ -54,6 +54,7 @@ export function createMainWindow() {
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 12, y: 10 },
     backgroundColor: "#0b1120",
+    show: !opts.hidden,
     ...(icon ? { icon } : {}),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),

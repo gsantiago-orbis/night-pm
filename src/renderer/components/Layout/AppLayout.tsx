@@ -32,7 +32,10 @@ export function AppLayout() {
     return cleanup;
   }, []);
 
-  useEffect(() => window.appAPI.tasks.onOpen(() => setOverlayPanel('tasks')), []);
+  useEffect(() => window.appAPI.tasks.onOpen((target) => {
+    if (target === 'proposals') useAppStore.getState().requestProposals(true);
+    setOverlayPanel('tasks');
+  }), []);
 
   useEffect(() => {
     (async () => {
