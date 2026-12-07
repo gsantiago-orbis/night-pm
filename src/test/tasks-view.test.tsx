@@ -1,0 +1,281 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
+import { TasksView } from '../renderer/components/Tasks/TasksView';
+import { describeResult } from '../renderer/components/Tasks/ProposalsDialog';
+import type { ApplyResult, Proposal, Task } from '../shared/tasks';
+
+const task = (over: Partial<Task> & { title: string }): Task => ({
+  id: over.title, status: 'todo', assignee: '', due: '', priority: '', tags: [], links: [], created: '', updated: '', body: '',
+  file: `${over.title}.md`, scope: 'project', extra: {}, hash: `h-${over.title}`, ...over,
+});
+
+const TASKS: Task[] = [
+  task({ title: 'Write spec', assignee: 'Ana', status: 'doing', due: '2000-01-01', priority: 'high', links: [{ url: 'https://sp.test/spec', title: 'Spec doc' }] }),
+  task({ title: 'Review API', assignee: 'ana', status: 'blocked' }),
+  task({ title: 'Plan offsite', assignee: 'Bo', scope: 'team' }),
+  task({ title: 'Orphan' }),
+  task({ title: 'Shipped', assignee: 'Cy', status: 'done' }),
+];
+
+const proposal = (over: Partial<Proposal>): Proposal => ({
+  id: 'p-1', kind: 'update', scope: 'project', taskId: 'x', file: 'x.md', title: 'Write spec', summary: 's', proposedBy: 'claude-code',
+  createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+  changes: [{ field: 'Status', from: 'doing', to: 'done' }], ...over,
+});
+
+const api = {
+  list: vi.fn(),
+  proposals: vi.fn(),
+  apply: vi.fn(),
+  reject: vi.fn(async () => true),
+  save: vi.fn(),
+  delete: vi.fn(),
+  onChanged: vi.fn(() => () => undefined),
+};
+
+function setup(opts: { tasks?: Task[]; proposals?: Proposal[]; dirs?: { project: string | null; team: string | null }; problems?: Array<{ file: string; scope: 'project' | 'team'; error: string }> } = {}) {
+  api.list.mockResolvedValue({ tasks: opts.tasks ?? TASKS, problems: opts.problems ?? [], dirs: opts.dirs ?? { project: '/p/tasks', team: '/team' } });
+  api.proposals.mockResolvedValue(opts.proposals ?? []);
+  return render(<TasksView onClose={() => undefined} />);
+}
+const column = (name: string) => screen.getByRole('listitem', { name });
+const titlesIn = (name: string) => within(column(name)).queryAllByRole('button').map((b) => b.textContent ?? '');
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.save.mockResolvedValue({ ok: true, task: TASKS[0] });
+  api.delete.mockResolvedValue({ ok: true });
+  api.apply.mockResolvedValue({ ok: true, commit: { status: 'committed', sha: 'abc1234' } });
+  (window as unknown as { appAPI: unknown }).appAPI = { tasks: api };
+});
+afterEach(cleanup);
+
+describe('board', () => {
+  it('shows pending work per member, case-insensitively merged, with Unassigned and without finished work', async () => {
+    setup();
+    await screen.findByRole('listitem', { name: 'Ana' });
+    const names = screen.getAllByRole('listitem').map((c) => c.getAttribute('aria-label'));
+    expect(names).toEqual(['Ana', 'Bo', 'Unassigned']);
+    expect(titlesIn('Ana').join(' ')).toMatch(/Review API.*Write spec/s); // blocked first
+    expect(screen.queryByText('Shipped')).toBeNull();
+    expect(within(column('Ana')).getByText('1 blocked')).toBeTruthy();
+  });
+  it('switches to status columns and can reveal done work', async () => {
+    setup();
+    await screen.findByRole('listitem', { name: 'Ana' });
+    fireEvent.click(screen.getByRole('button', { name: 'By status' }));
+    expect(screen.getAllByRole('listitem').map((c) => c.getAttribute('aria-label'))).toEqual(['To do', 'In progress', 'Blocked']);
+    fireEvent.click(screen.getByLabelText('Show done'));
+    expect(screen.getAllByRole('listitem').map((c) => c.getAttribute('aria-label'))).toEqual(['To do', 'In progress', 'Blocked', 'Done']);
+    expect(within(column('Done')).getByText('Shipped')).toBeTruthy();
+  });
+  it('shows due dates, overdue state, attached links, priority and team badge on cards', async () => {
+    setup();
+    const card = (await screen.findByText('Write spec')).closest('button')!;
+    expect(within(card).getByTitle('Overdue')).toBeTruthy();
+    expect(within(card).getByTitle('1 attached link')).toBeTruthy();
+    expect(within(card).getByTitle('high priority')).toBeTruthy();
+    expect(within(screen.getByText('Plan offsite').closest('button')!).getByText('Team')).toBeTruthy();
+  });
+  it('searches across title, notes, tags and link text', async () => {
+    setup();
+    await screen.findByText('Write spec');
+    fireEvent.change(screen.getByLabelText('Search tasks'), { target: { value: 'spec doc' } });
+    expect(screen.getByText('Write spec')).toBeTruthy();
+    expect(screen.queryByText('Orphan')).toBeNull();
+  });
+  it('explains an empty setup and lists unreadable files', async () => {
+    setup({ tasks: [], dirs: { project: null, team: null } });
+    expect(await screen.findByText(/Open a project, or set a shared team folder/)).toBeTruthy();
+    cleanup();
+    setup({ problems: [{ file: 'broken.md', scope: 'project', error: 'Front matter is not valid YAML' }] });
+    fireEvent.click(await screen.findByRole('button', { name: /1 file could not be read/ }));
+    expect(screen.getByText(/Front matter is not valid YAML/)).toBeTruthy();
+  });
+});
+
+describe('moving cards', () => {
+  function drag(from: string, to: string) {
+    const card = screen.getByText(from).closest('button')!;
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
+    fireEvent.dragStart(card, { dataTransfer });
+    fireEvent.dragOver(column(to), { dataTransfer });
+    fireEvent.drop(column(to), { dataTransfer });
+  }
+  it('dropping on another member reassigns the task, sending the hash it was read with', async () => {
+    setup();
+    await screen.findByText('Orphan');
+    drag('Orphan', 'Bo');
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith({ scope: 'project', id: 'Orphan', expectedHash: 'h-Orphan', fields: { assignee: 'Bo' } }));
+  });
+  it('dropping on Unassigned clears the assignee', async () => {
+    setup();
+    await screen.findByText('Plan offsite');
+    drag('Plan offsite', 'Unassigned');
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith({ scope: 'team', id: 'Plan offsite', expectedHash: 'h-Plan offsite', fields: { assignee: '' } }));
+  });
+  it('dropping on the same member does nothing', async () => {
+    setup();
+    await screen.findByText('Write spec');
+    drag('Write spec', 'Ana');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+  it('in status view a drop changes the status', async () => {
+    setup();
+    await screen.findByText('Orphan');
+    fireEvent.click(screen.getByRole('button', { name: 'By status' }));
+    drag('Orphan', 'In progress');
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'Orphan', fields: { status: 'doing' } })));
+  });
+  it('shows the reason when the task changed elsewhere', async () => {
+    api.save.mockResolvedValue({ ok: false, error: 'This task was changed elsewhere. Reload and try again.' });
+    setup();
+    await screen.findByText('Orphan');
+    drag('Orphan', 'Bo');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/changed elsewhere/);
+  });
+});
+
+describe('editing a task and its links', () => {
+  async function open(title: string) {
+    setup();
+    fireEvent.click((await screen.findByText(title)).closest('button')!);
+    return screen.findByRole('dialog');
+  }
+  it('lists attached links as safe anchors and removes one', async () => {
+    const dialog = await open('Write spec');
+    const link = within(dialog).getByRole('link', { name: /Spec doc/ });
+    expect(link.getAttribute('href')).toBe('https://sp.test/spec');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove link Spec doc' }));
+    expect(within(dialog).queryByRole('link')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'Write spec', expectedHash: 'h-Write spec', fields: expect.objectContaining({ links: [] }) })));
+  });
+  it('attaches a link with a title, and saves it with the task', async () => {
+    const dialog = await open('Orphan');
+    fireEvent.change(within(dialog).getByLabelText('Link URL'), { target: { value: 'https://contoso.sharepoint.com/doc' } });
+    fireEvent.change(within(dialog).getByLabelText('Link title'), { target: { value: 'Contract' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add link' }));
+    expect(within(dialog).getByRole('link', { name: /Contract/ })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ fields: expect.objectContaining({ links: [{ url: 'https://contoso.sharepoint.com/doc', title: 'Contract' }] }) })));
+  });
+  it('saves a link that was typed but not added yet', async () => {
+    const dialog = await open('Orphan');
+    fireEvent.change(within(dialog).getByLabelText('Link URL'), { target: { value: 'https://typed.test' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ fields: expect.objectContaining({ links: [{ url: 'https://typed.test' }] }) })));
+  });
+  it.each(['javascript:alert(1)', 'file:///etc/passwd', 'vscode://x', 'not a url'])('refuses the link %s', async (url) => {
+    const dialog = await open('Orphan');
+    fireEvent.change(within(dialog).getByLabelText('Link URL'), { target: { value: url } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add link' }));
+    expect(within(dialog).getByRole('alert').textContent).toMatch(/Only http, https and mailto/);
+    expect(within(dialog).queryByRole('link')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(api.save).not.toHaveBeenCalled();
+  });
+  it('refuses a duplicate link', async () => {
+    const dialog = await open('Write spec');
+    fireEvent.change(within(dialog).getByLabelText('Link URL'), { target: { value: 'https://sp.test/spec' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add link' }));
+    expect(within(dialog).getByRole('alert').textContent).toMatch(/already attached/);
+  });
+  it('requires a title and shows a save error from the main process', async () => {
+    const dialog = await open('Orphan');
+    fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: '  ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByRole('alert').textContent).toMatch(/title is required/);
+    fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Orphan' } });
+    api.save.mockResolvedValueOnce({ ok: false, error: 'This task was changed elsewhere. Reload and try again.' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toMatch(/changed elsewhere/));
+  });
+  it('creates a task in the chosen folder', async () => {
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /New task/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Brand new' } });
+    fireEvent.change(within(dialog).getByLabelText('Assignee'), { target: { value: 'Dee' } });
+    fireEvent.click(within(dialog).getByLabelText('Shared team folder'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith({ scope: 'team', id: undefined, expectedHash: undefined, fields: expect.objectContaining({ title: 'Brand new', assignee: 'Dee', status: 'todo' }) }));
+  });
+  it('delete needs a second click, then sends the confirmation', async () => {
+    const dialog = await open('Orphan');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete…' }));
+    expect(api.delete).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep' }));
+    expect(within(dialog).getByRole('button', { name: 'Delete…' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete…' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Move to (Trash|Recycle Bin)/ }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith({ scope: 'project', id: 'Orphan', expectedHash: 'h-Orphan' }, true));
+  });
+});
+
+describe('proposals inbox', () => {
+  it('shows how many are waiting and what each would change', async () => {
+    setup({ proposals: [proposal({}), proposal({ id: 'p-2', kind: 'create', title: 'New one', changes: [{ field: 'Title', from: '', to: 'New one' }] })] });
+    const button = await screen.findByRole('button', { name: /Proposals/ });
+    await waitFor(() => expect(within(button).getByLabelText('2 waiting')).toBeTruthy());
+    fireEvent.click(button);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Change')).toBeTruthy();
+    expect(within(dialog).getByText('New task')).toBeTruthy();
+    expect(within(dialog).getAllByText(/claude-code/).length).toBe(2);
+    expect(within(dialog).getByText('doing')).toBeTruthy();
+    expect(within(dialog).getByText('done')).toBeTruthy();
+  });
+  it('apply sends only the id (no delete confirmation) and reports the commit', async () => {
+    setup({ proposals: [proposal({})] });
+    fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Apply/ }));
+    await waitFor(() => expect(api.apply).toHaveBeenCalledWith('p-1', undefined));
+    expect((await screen.findByRole('status')).textContent).toMatch(/Applied and committed \(abc1234\)/);
+  });
+  it('reject discards it without applying', async () => {
+    setup({ proposals: [proposal({})] });
+    fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(api.reject).toHaveBeenCalledWith('p-1'));
+    expect(api.apply).not.toHaveBeenCalled();
+  });
+  it('a delete proposal cannot be applied in one click: it needs the second confirmation, which alone sends confirmDelete', async () => {
+    setup({ proposals: [proposal({ id: 'p-9', kind: 'delete', title: 'Doomed', changes: [{ field: 'Title', from: 'Doomed', to: '' }] })] });
+    fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
+    expect(screen.queryByRole('button', { name: /^Apply/ })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review delete…' }));
+    expect(api.apply).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(api.apply).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review delete…' }));
+    fireEvent.click(screen.getByRole('button', { name: /Move to (Trash|Recycle Bin)/ }));
+    await waitFor(() => expect(api.apply).toHaveBeenCalledTimes(1));
+    expect(api.apply).toHaveBeenCalledWith('p-9', { confirmDelete: true });
+  });
+  it('shows why a stale proposal could not be applied', async () => {
+    api.apply.mockResolvedValue({ ok: false, error: 'The task changed on disk after this was proposed. Nothing was written.' });
+    setup({ proposals: [proposal({})] });
+    fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Apply/ }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/changed on disk.*Nothing was written/);
+  });
+  it('says so when nothing is waiting', async () => {
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
+    expect(await screen.findByText(/No changes are waiting/)).toBeTruthy();
+  });
+});
+
+describe('describeResult', () => {
+  it.each<[ApplyResult, RegExp]>([
+    [{ ok: true, commit: { status: 'committed', sha: 'abc' } }, /Applied and committed \(abc\)/],
+    [{ ok: true, commit: { status: 'skipped', reason: 'not a git repository' } }, /Applied\. Not committed: not a git repository/],
+    [{ ok: true, commit: { status: 'failed', error: 'hook rejected' } }, /commit failed: hook rejected/],
+    [{ ok: true }, /^Applied\.$/],
+    [{ ok: false, error: 'nope' }, /^nope$/],
+  ])('%j', (result, expected) => expect(describeResult(result)).toMatch(expected));
+});

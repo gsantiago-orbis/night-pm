@@ -10,13 +10,14 @@ import { AIConsole } from '../AIConsole/AIConsole';
 import { AllCalendarsView } from '../Calendar/AllCalendarsView';
 import { AllTodosView } from '../Todos/AllTodosView';
 import { AllThoughtsView } from '../Thoughts/AllThoughtsView';
+import { TasksView } from '../Tasks/TasksView';
 import { ProviderSetupDialog } from '../ProviderSetup/ProviderSetupDialog';
 import { useAppStore } from '../../store';
 import type { ProviderAvailability, ProviderId } from '../../types';
 import { logoUrl } from '../../assets';
 import { BRAND } from '../../../brand';
 
-type OverlayPanel = 'settings' | 'console' | 'all-calendars' | 'all-todos' | 'all-thoughts' | null;
+type OverlayPanel = 'settings' | 'console' | 'all-calendars' | 'all-todos' | 'all-thoughts' | 'tasks' | null;
 
 export function AppLayout() {
   const activeFilePath = useAppStore((s) => s.activeFilePath);
@@ -67,6 +68,7 @@ export function AppLayout() {
               onOpenConsole={() => openPanel('console')}
               onOpenAllCalendars={() => openPanel('all-calendars')}
               onOpenAllTodos={() => openPanel('all-todos')}
+              onOpenTasks={() => openPanel('tasks')}
               onOpenAllThoughts={() => openPanel('all-thoughts')}
             />
           </Allotment.Pane>
@@ -82,6 +84,8 @@ export function AppLayout() {
                   <AllCalendarsView onClose={() => setOverlayPanel(null)} />
                 ) : overlayPanel === 'all-todos' ? (
                   <AllTodosView onClose={() => setOverlayPanel(null)} />
+                ) : overlayPanel === 'tasks' ? (
+                  <TasksView onClose={() => setOverlayPanel(null)} />
                 ) : overlayPanel === 'all-thoughts' ? (
                   <AllThoughtsView onClose={() => setOverlayPanel(null)} />
                 ) : activeFilePath ? (

@@ -5,6 +5,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Todo } from '../../types';
+import { LinksField, useLinksDraft } from '../Tasks/LinksField';
 
 interface TodoFormProps {
   todo?: Todo | null;
@@ -17,11 +18,14 @@ export function TodoForm({ todo, onSave, onCancel }: TodoFormProps) {
   const [description, setDescription] = useState(todo?.description ?? '');
   const [dueDate, setDueDate] = useState(todo?.dueDate ? todo.dueDate.substring(0, 10) : '');
   const [status, setStatus] = useState<Todo['status']>(todo?.status ?? 'created');
+  const linksDraft = useLinksDraft(todo?.links ?? []);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
-    onSave({ title: title.trim(), description: description.trim(), dueDate: dueDate || '', status });
+    const links = linksDraft.finalize();
+    if (!links) return;
+    onSave({ title: title.trim(), description: description.trim(), dueDate: dueDate || '', status, links });
   }
 
   return (
@@ -52,6 +56,7 @@ export function TodoForm({ todo, onSave, onCancel }: TodoFormProps) {
           </Select>
         </div>
       </div>
+      <LinksField draft={linksDraft} />
       <div className="flex gap-2 pt-2">
         <Button type="submit" className="flex-1">{todo ? 'Update' : 'Create'}</Button>
         <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>

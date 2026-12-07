@@ -14,6 +14,7 @@ import { isProjectDirectory } from './utils';
 import { resolveTaskDirs } from './tasks';
 import type { TaskDirs } from './tasks/task-store';
 import { taskTools } from './tasks/mcp-tools';
+import { isSafeExternalUrl } from '../shared/url';
 
 /** Single return format for all tools; used by both mcp-http and mcp-tools. */
 export type ToolResult = {
@@ -198,6 +199,23 @@ export async function calendarDeleteEvent(
 
 // ─── Todo handlers ─────────────────────────────────────────────────────────
 
+export type TodoLink = { url: string; title?: string };
+
+/** Links on a to-do must be http, https or mailto, so an agent cannot plant a file: or script URL that the app would later open. */
+export function cleanTodoLinks(links: TodoLink[] | undefined): { links?: TodoLink[]; error?: string } {
+  if (links === undefined) return {};
+  const seen = new Set<string>();
+  const out: TodoLink[] = [];
+  for (const link of links) {
+    const url = link.url.trim();
+    if (!isSafeExternalUrl(url)) return { error: `Link "${link.url}" is not allowed: only http, https and mailto links can be attached.` };
+    if (seen.has(url)) continue;
+    seen.add(url);
+    out.push(link.title?.trim() ? { url, title: link.title.trim() } : { url });
+  }
+  return { links: out };
+}
+
 export async function todoListTasks(
   ctx: McpContext,
   args: {
@@ -229,8 +247,11 @@ export async function todoAddTask(
     description?: string;
     dueDate?: string;
     status?: 'created' | 'blocked' | 'done';
+    links?: TodoLink[];
   },
 ): Promise<ToolResult> {
+  const cleaned = cleanTodoLinks(args.links);
+  if (cleaned.error) return err(cleaned.error);
   const todos = await readJsonFile(ctx.paths.todoFile);
   const now = new Date().toISOString();
   const id = uuidv4();
@@ -242,6 +263,7 @@ export async function todoAddTask(
     createdOn: now,
     updatedOn: now,
     status: args.status ?? 'created',
+    ...(cleaned.links?.length ? { links: cleaned.links } : {}),
   });
   await writeJsonFile(ctx.paths.todoFile, todos);
   return ok(`Task "${args.title}" added (ID: ${id})`);
@@ -255,8 +277,11 @@ export async function todoUpdateTask(
     description?: string;
     dueDate?: string;
     status?: 'created' | 'blocked' | 'done';
+    links?: TodoLink[];
   },
 ): Promise<ToolResult> {
+  const cleaned = cleanTodoLinks(args.links);
+  if (cleaned.error) return err(cleaned.error);
   const todos = await readJsonFile<Record<string, unknown>>(
     ctx.paths.todoFile,
   );
@@ -268,6 +293,7 @@ export async function todoUpdateTask(
     ),
   );
   delete clean.id;
+  if (cleaned.links) clean.links = cleaned.links;
   todos[idx] = {
     ...todos[idx],
     ...clean,
@@ -677,6 +703,8 @@ const relatedContactSchema = z.object({
   relationship: z.string(),
 });
 
+const todoLinkSchema = z.object({ url: z.string().describe('http, https or mailto URL'), title: z.string().optional() });
+
 const toolsImpl = {
   ...taskTools,
   calendar_list_events: {
@@ -730,6 +758,7 @@ const toolsImpl = {
       description: z.string().optional().default('').describe('Description'),
       dueDate: z.string().optional().default('').describe('Due date ISO'),
       status: z.enum(['created', 'blocked', 'done']).optional().default('created').describe('Status'),
+      links: z.array(todoLinkSchema).optional().describe('Links to attach (documents, tickets, threads). http, https or mailto only.'),
     },
     handler: requireProject(todoAddTask),
   },
@@ -741,6 +770,7 @@ const toolsImpl = {
       description: z.string().optional().describe('New description'),
       dueDate: z.string().optional().describe('New due date'),
       status: z.enum(['created', 'blocked', 'done']).optional().describe('New status'),
+      links: z.array(todoLinkSchema).optional().describe('Replaces ALL attached links. Pass the full list you want to keep.'),
     },
     handler: requireProject(todoUpdateTask),
   },

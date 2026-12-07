@@ -126,3 +126,31 @@ describe('proposing', () => {
     expect((await call('task_propose_create', { title: 'No project', scope: 'project' })).isError).toBe(true);
   });
 });
+
+describe('links on to-dos (todo_add_task / todo_update_task)', () => {
+  const readTodos = async () => JSON.parse(await fs.readFile(path.join(project, 'todos.json'), 'utf-8')) as Array<{ id: string; links?: Array<{ url: string; title?: string }> }>;
+  it('stores attached links, drops duplicates, and keeps them on later updates that do not mention links', async () => {
+    const add = await call('todo_add_task', { title: 'Call vendor', links: [{ url: 'https://sp.test/a', title: 'Contract' }, { url: 'https://sp.test/a' }, { url: 'mailto:v@x.test' }] });
+    expect(add.isError).toBe(false);
+    const [todo] = await readTodos();
+    expect(todo.links).toEqual([{ url: 'https://sp.test/a', title: 'Contract' }, { url: 'mailto:v@x.test' }]);
+    await call('todo_update_task', { id: todo.id, title: 'Call the vendor' });
+    expect((await readTodos())[0].links).toHaveLength(2);
+  });
+  it('update replaces the whole list, and an empty list clears it', async () => {
+    await call('todo_add_task', { title: 'x', links: [{ url: 'https://a.test' }] });
+    const [{ id }] = await readTodos();
+    await call('todo_update_task', { id, links: [{ url: 'https://b.test' }] });
+    expect((await readTodos())[0].links).toEqual([{ url: 'https://b.test' }]);
+    await call('todo_update_task', { id, links: [] });
+    expect((await readTodos())[0].links).toEqual([]);
+  });
+  it.each(['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'ftp://x.test'])('refuses %s and writes nothing', async (url) => {
+    expect(await call('todo_add_task', { title: 'x', links: [{ url }] })).toMatchObject({ isError: true, text: expect.stringMatching(/not allowed/) });
+    await expect(fs.readFile(path.join(project, 'todos.json'), 'utf-8')).rejects.toThrow();
+    await call('todo_add_task', { title: 'ok' });
+    const [{ id }] = await readTodos();
+    expect((await call('todo_update_task', { id, links: [{ url }] })).isError).toBe(true);
+    expect((await readTodos())[0].links).toBeUndefined();
+  });
+});

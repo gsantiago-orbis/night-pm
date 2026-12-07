@@ -1,0 +1,167 @@
+import { useMemo, useState } from 'react';
+import { format } from 'date-fns';
+import { Kanban, MagnifyingGlass, Plus, Tray, WarningCircle, X } from '@phosphor-icons/react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+import { UNASSIGNED, filterTasks, groupByAssignee, memberKey, type Task, type TaskScope } from '../../../shared/tasks';
+import { ProposalsDialog } from './ProposalsDialog';
+import { TaskBoard, type GroupBy, type Move } from './TaskBoard';
+import { TaskEditor, type NewTaskDefaults } from './TaskEditor';
+import { useTasks } from './useTasks';
+
+interface TasksViewProps {
+  onClose: () => void;
+}
+
+const ALL = '__all__';
+
+type Editing = { task: Task } | { defaults: NewTaskDefaults } | null;
+
+/** The Tasks board: every task from the project and the shared team folder, grouped by status or by team member. */
+export function TasksView({ onClose }: TasksViewProps) {
+  const { tasks, problems, dirs, proposals, loaded } = useTasks();
+  const [groupBy, setGroupBy] = useState<GroupBy>('member');
+  const [scope, setScope] = useState<TaskScope | 'all'>('all');
+  const [assignee, setAssignee] = useState('');
+  const [query, setQuery] = useState('');
+  const [showDone, setShowDone] = useState(false);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [showProposals, setShowProposals] = useState(false);
+  const [showProblems, setShowProblems] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [today] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+
+  const scopes = { project: dirs.project !== null, team: dirs.team !== null };
+  const members = useMemo(() => groupByAssignee(tasks, { includeDone: true }).map((c) => c.assignee).filter((a) => a !== UNASSIGNED), [tasks]);
+  const visible = useMemo(() => filterTasks(tasks, { scope, assignee: groupBy === 'status' ? assignee : '', query, showDone }), [tasks, scope, assignee, groupBy, query, showDone]);
+  const openCount = tasks.filter((t) => t.status !== 'done').length;
+
+  async function move(task: Task, change: Move) {
+    if ('assignee' in change && memberKey(change.assignee) === memberKey(task.assignee)) return;
+    if ('status' in change && change.status === task.status) return;
+    setMoveError(null);
+    try {
+      const result = await window.appAPI.tasks.save({ scope: task.scope, id: task.id, expectedHash: task.hash, fields: change });
+      if (!result.ok) setMoveError(result.error);
+    } catch (err) {
+      setMoveError(err instanceof Error ? err.message : 'Could not move the task.');
+    }
+  }
+
+  const noFolders = loaded && !scopes.project && !scopes.team;
+
+  return (
+    <div className="flex h-full flex-col bg-background">
+      <header className="flex items-center gap-3 border-b border-border px-4 py-3">
+        <Kanban size={18} className="text-primary" weight="duotone" />
+        <h2 className="text-sm font-semibold text-foreground">Tasks</h2>
+        <span className="text-xs text-muted-foreground">{openCount} open</span>
+
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant={proposals.length > 0 ? 'default' : 'outline'} size="sm" className="h-7 gap-1.5 text-xs" onClick={() => setShowProposals(true)}>
+            <Tray size={14} />
+            Proposals
+            {proposals.length > 0 && <span className="rounded-full bg-primary-foreground/25 px-1.5 text-[10px]" aria-label={`${proposals.length} waiting`}>{proposals.length}</span>}
+          </Button>
+          <Button size="sm" className="h-7 gap-1 text-xs" disabled={noFolders} onClick={() => setEditing({ defaults: { scope: scopes.project ? 'project' : 'team' } })}>
+            <Plus size={14} /> New task
+          </Button>
+          <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Close tasks" onClick={onClose}><X size={14} /></Button>
+        </div>
+      </header>
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+        <div role="group" aria-label="Group by" className="inline-flex overflow-hidden rounded-md border border-border text-xs">
+          {([['member', 'By member'], ['status', 'By status']] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={groupBy === value}
+              onClick={() => setGroupBy(value)}
+              className={cn('px-3 py-1', groupBy === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent')}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {scopes.project && scopes.team && (
+          <Select value={scope} onValueChange={(v) => setScope(v as TaskScope | 'all')}>
+            <SelectTrigger aria-label="Folder" className="h-7 w-36 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All folders</SelectItem>
+              <SelectItem value="project">This project</SelectItem>
+              <SelectItem value="team">Team folder</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+
+        {groupBy === 'status' && (
+          <Select value={assignee || ALL} onValueChange={(v) => setAssignee(v === ALL ? '' : v)}>
+            <SelectTrigger aria-label="Member" className="h-7 w-36 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Everyone</SelectItem>
+              {members.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+              <SelectItem value={UNASSIGNED}>{UNASSIGNED}</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+
+        <div className="relative">
+          <MagnifyingGlass size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tasks" aria-label="Search tasks" className="h-7 w-48 pl-7 text-xs" />
+        </div>
+
+        <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+          <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />
+          Show done
+        </label>
+      </div>
+
+      {problems.length > 0 && (
+        <div className="border-b border-border bg-tone-yellow/10 px-4 py-2 text-xs">
+          <button type="button" className="flex items-center gap-1.5 font-medium text-foreground" aria-expanded={showProblems} onClick={() => setShowProblems((v) => !v)}>
+            <WarningCircle size={14} className="text-tone-yellow" weight="fill" />
+            {problems.length} file{problems.length === 1 ? '' : 's'} could not be read as tasks and {problems.length === 1 ? 'was' : 'were'} left untouched
+          </button>
+          {showProblems && (
+            <ul className="mt-1.5 space-y-0.5 pl-5 text-muted-foreground">
+              {problems.map((p) => <li key={`${p.scope}:${p.file}`}><span className="font-mono text-foreground">{p.file}</span>: {p.error}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {moveError && (
+        <div role="alert" className="flex items-center gap-2 border-b border-border bg-destructive/10 px-4 py-2 text-xs text-destructive">
+          <span className="flex-1">{moveError}</span>
+          <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => setMoveError(null)}>Dismiss</Button>
+        </div>
+      )}
+
+      <div className="min-h-0 flex-1">
+        {noFolders ? (
+          <p className="p-8 text-center text-sm text-muted-foreground">Open a project, or set a shared team folder in Settings, to see tasks.</p>
+        ) : !loaded ? (
+          <p className="p-8 text-center text-sm text-muted-foreground">Loading tasks…</p>
+        ) : (
+          <TaskBoard tasks={visible} groupBy={groupBy} showDone={showDone} today={today} onOpen={(task) => setEditing({ task })} onMove={(task, change) => void move(task, change)} />
+        )}
+      </div>
+
+      {editing && (
+        <TaskEditor
+          key={'task' in editing ? `${editing.task.scope}:${editing.task.id}:${editing.task.hash}` : 'new'}
+          task={'task' in editing ? editing.task : undefined}
+          defaults={'defaults' in editing ? editing.defaults : undefined}
+          members={members}
+          scopes={scopes}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {showProposals && <ProposalsDialog proposals={proposals} onClose={() => setShowProposals(false)} />}
+    </div>
+  );
+}

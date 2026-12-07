@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { FolderOpen, Plus, ArrowsClockwise, GearSix, Crosshair, Terminal, CalendarBlank, CheckSquare, Lightning, Sun, Moon } from '@phosphor-icons/react';
+import { FolderOpen, Plus, ArrowsClockwise, GearSix, Crosshair, Terminal, CalendarBlank, CheckSquare, Kanban, Lightning, Sun, Moon } from '@phosphor-icons/react';
+import { useProposalCount } from '../Tasks/useTasks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -13,10 +14,12 @@ interface SidebarProps {
   onOpenConsole: () => void;
   onOpenAllCalendars: () => void;
   onOpenAllTodos: () => void;
+  onOpenTasks?: () => void;
   onOpenAllThoughts: () => void;
 }
 
-export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onOpenAllTodos, onOpenAllThoughts }: SidebarProps) {
+export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onOpenAllTodos, onOpenTasks, onOpenAllThoughts }: SidebarProps) {
+  const pendingProposals = useProposalCount();
   const rootPath = useAppStore((s) => s.rootPath);
   const setRootPath = useAppStore((s) => s.setRootPath);
   const selectedProjectPath = useAppStore((s) => s.selectedProjectPath);
@@ -142,6 +145,14 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onOpenAllTodos} title="All To-Dos">
           <CheckSquare size={14} />
         </Button>
+        {onOpenTasks && (
+          <Button variant="ghost" size="icon" className="relative h-6 w-6" onClick={onOpenTasks} title={pendingProposals > 0 ? `Tasks board (${pendingProposals} proposed change${pendingProposals === 1 ? '' : 's'} waiting)` : 'Tasks board'} aria-label="Tasks board">
+            <Kanban size={14} />
+            {pendingProposals > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[9px] font-semibold text-primary-foreground" aria-label={`${pendingProposals} waiting`}>{pendingProposals}</span>
+            )}
+          </Button>
+        )}
         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onOpenAllThoughts} title="All Thoughts">
           <Lightning size={14} />
         </Button>

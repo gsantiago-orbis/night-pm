@@ -37,6 +37,8 @@ export interface Todo {
   createdOn: string;
   updatedOn: string;
   status: 'created' | 'blocked' | 'done';
+  /** Documents, tickets or threads attached to the to-do. */
+  links?: TaskLink[];
 }
 
 export interface RelatedContact {

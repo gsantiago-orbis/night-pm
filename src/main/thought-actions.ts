@@ -22,6 +22,8 @@ export const ACTION_TOOLS: ReadonlySet<string> = new Set([
   'secret_add',
   'standup_generate', 'standup_delete',
   'project_info_update',
+  // Proposals are recorded too: the thought did ask for a change, even though the user still has to apply it.
+  'task_propose_create', 'task_propose_update', 'task_propose_delete',
 ]);
 
 /** Tools that only read, or that manage the session itself, and are never recorded. */
@@ -29,6 +31,7 @@ export const NON_ACTION_TOOLS: ReadonlySet<string> = new Set([
   'calendar_list_events', 'todo_list_tasks', 'contact_list', 'contact_search',
   'thought_list', 'thought_add', 'project_info', 'idea_list', 'secret_list',
   'standup_list', 'project_list', 'project_set_active',
+  'task_list', 'task_get', 'task_members', 'task_list_proposals',
 ]);
 
 const SEPARATOR = '[_.:/-]+';

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Circle, CheckCircle, WarningCircle, PencilSimple, Trash, FileText, Hash } from '@phosphor-icons/react';
+import { Circle, CheckCircle, WarningCircle, PencilSimple, Trash, FileText, Hash, ArrowSquareOut } from '@phosphor-icons/react';
 import { format, parseISO } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Markdown } from '@/components/ui/markdown';
@@ -7,6 +7,8 @@ import type { Todo } from '../../types';
 import { useCopyFeedback } from '../../hooks/useCopyFeedback';
 import { CopyButton } from './CopyButton';
 import { isLongDescription } from './todoText';
+import { linkLabel } from '../../../shared/tasks';
+import { isSafeExternalUrl } from '../../../shared/url';
 
 interface TodoItemProps {
   todo: Todo;
@@ -65,6 +67,22 @@ export function TodoItem({ todo, onToggle, onEdit, onDelete, accentColor, projec
           >
             {expanded ? 'Show less' : 'Show more'}
           </button>
+        )}
+        {todo.links && todo.links.length > 0 && (
+          <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="Links">
+            {todo.links.map((link) => (
+              <li key={link.url}>
+                {isSafeExternalUrl(link.url) ? (
+                  <a href={link.url} target="_blank" rel="noreferrer noopener" title={link.url} className="inline-flex max-w-[220px] items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-[11px] text-primary hover:underline">
+                    <ArrowSquareOut size={11} className="shrink-0" />
+                    <span className="truncate">{linkLabel(link)}</span>
+                  </a>
+                ) : (
+                  <span title="This link type cannot be opened from here" className="rounded bg-secondary px-1.5 py-0.5 text-[11px] text-muted-foreground">{linkLabel(link)}</span>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
         <div className="flex items-center gap-3 mt-1.5 text-[10px] text-muted-foreground">
           {todo.dueDate && <span>Due: {format(parseISO(todo.dueDate), 'MMM d, yyyy')}</span>}

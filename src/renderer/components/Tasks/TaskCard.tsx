@@ -1,0 +1,88 @@
+import { CalendarBlank, Link as LinkIcon, WarningCircle } from '@phosphor-icons/react';
+import { format, parseISO } from 'date-fns';
+import { cn } from '@/lib/utils';
+import { STATUS_LABELS, initials, isOverdue, type Task } from '../../../shared/tasks';
+
+const PRIORITY_DOT: Record<string, string> = { high: 'bg-tone-red', medium: 'bg-tone-yellow', low: 'bg-tone-accent2' };
+const STATUS_TONE: Record<Task['status'], string> = {
+  todo: 'bg-secondary text-muted-foreground',
+  doing: 'bg-primary/15 text-primary',
+  blocked: 'bg-tone-red/15 text-tone-red',
+  done: 'bg-tone-green/15 text-tone-green',
+};
+
+interface TaskCardProps {
+  task: Task;
+  today: string;
+  /** Which secondary detail to show: who the task is for, or which status it is in. */
+  show: 'assignee' | 'status';
+  onOpen: (task: Task) => void;
+  onDragStart: (task: Task) => void;
+}
+
+function dueLabel(due: string): string {
+  try {
+    return format(parseISO(due), 'MMM d');
+  } catch {
+    return due;
+  }
+}
+
+export function TaskCard({ task, today, show, onOpen, onDragStart }: TaskCardProps) {
+  const overdue = isOverdue(task, today);
+  return (
+    <button
+      type="button"
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', `${task.scope}:${task.id}`);
+        onDragStart(task);
+      }}
+      onClick={() => onOpen(task)}
+      className={cn(
+        'w-full cursor-grab rounded-lg border border-border bg-card p-2.5 text-left shadow-sm transition-colors active:cursor-grabbing',
+        'hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-ring',
+        task.status === 'done' && 'opacity-60',
+      )}
+    >
+      <div className="flex items-start gap-2">
+        {task.priority && <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', PRIORITY_DOT[task.priority])} title={`${task.priority} priority`} />}
+        <span className={cn('line-clamp-3 text-[13px] font-medium leading-snug text-foreground', task.status === 'done' && 'line-through')}>{task.title}</span>
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
+        {task.due && (
+          <span className={cn('inline-flex items-center gap-1', overdue && 'font-medium text-tone-red')} title={overdue ? 'Overdue' : 'Due date'}>
+            {overdue ? <WarningCircle size={12} weight="fill" /> : <CalendarBlank size={12} />}
+            {dueLabel(task.due)}
+          </span>
+        )}
+        {task.links.length > 0 && (
+          <span className="inline-flex items-center gap-1" title={`${task.links.length} attached link${task.links.length === 1 ? '' : 's'}`}>
+            <LinkIcon size={12} />
+            {task.links.length}
+          </span>
+        )}
+        {task.scope === 'team' && <span className="rounded bg-secondary px-1 py-px text-[10px] uppercase tracking-wide">Team</span>}
+        {task.tags.slice(0, 2).map((tag) => <span key={tag} className="text-primary/80">#{tag}</span>)}
+        {task.tags.length > 2 && <span>+{task.tags.length - 2}</span>}
+      </div>
+
+      <div className="mt-2 flex items-center justify-between">
+        {show === 'assignee' ? (
+          task.assignee ? (
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/15 text-[9px] font-semibold text-primary" aria-hidden="true">{initials(task.assignee)}</span>
+              {task.assignee}
+            </span>
+          ) : (
+            <span className="text-[11px] italic text-muted-foreground/70">Unassigned</span>
+          )
+        ) : (
+          <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', STATUS_TONE[task.status])}>{STATUS_LABELS[task.status]}</span>
+        )}
+      </div>
+    </button>
+  );
+}

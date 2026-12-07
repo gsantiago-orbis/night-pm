@@ -138,3 +138,45 @@ export function groupByStatus(tasks: Task[]): Record<TaskStatus, Task[]> {
 export function isOverdue(task: Task, today: string): boolean {
   return task.status !== 'done' && task.due !== '' && task.due.slice(0, 10) < today;
 }
+
+export interface TaskFilter {
+  scope?: TaskScope | 'all';
+  /** A member name, or UNASSIGNED. Empty or undefined means everyone. */
+  assignee?: string;
+  query?: string;
+  showDone?: boolean;
+}
+
+/** Board filter: scope, member, free-text search over title, notes, tags, assignee and link text, and whether finished work shows. */
+export function filterTasks(tasks: Task[], filter: TaskFilter): Task[] {
+  const query = (filter.query ?? '').trim().toLowerCase();
+  const who = filter.assignee ? (filter.assignee === UNASSIGNED ? '' : memberKey(filter.assignee)) : undefined;
+  return tasks.filter((t) => {
+    if (!filter.showDone && t.status === 'done') return false;
+    if (filter.scope && filter.scope !== 'all' && t.scope !== filter.scope) return false;
+    if (who !== undefined && memberKey(t.assignee) !== who) return false;
+    if (!query) return true;
+    const haystack = [t.title, t.body, t.assignee, ...t.tags, ...t.links.flatMap((l) => [l.title ?? '', l.url])].join('\n').toLowerCase();
+    return haystack.includes(query);
+  });
+}
+
+/** `Ana Lopez` -> `AL`, `ana` -> `A`, an e-mail uses the part before the @. */
+export function initials(name: string): string {
+  const base = name.trim().split('@')[0].replace(/[._-]+/g, ' ').trim();
+  const words = base.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  const letters = words.length === 1 ? [words[0][0]] : [words[0][0], words[words.length - 1][0]];
+  return letters.join('').toUpperCase();
+}
+
+/** The host of a link, for a compact label: `https://www.contoso.sharepoint.com/x` -> `contoso.sharepoint.com`. */
+export function linkLabel(link: TaskLink): string {
+  if (link.title?.trim()) return link.title.trim();
+  try {
+    const url = new URL(link.url);
+    return url.protocol === 'mailto:' ? url.pathname : url.hostname.replace(/^www\./, '');
+  } catch {
+    return link.url;
+  }
+}
