@@ -13,6 +13,7 @@ import { detectProviders } from './main/detect-providers';
 import { applyLoginPath } from './main/shell-path';
 import { trackThought, withActionRecording } from './main/thought-actions';
 import { isProjectDirectory, scanProjectTree } from './main/utils';
+import { restoreActiveProject } from './main/startup-project';
 import { startMcpHttpServer, stopMcpHttpServer, getStatus as getMcpStatus } from './main/mcp-http';
 import * as fsPromises from 'node:fs/promises';
 import * as fs from 'node:fs';
@@ -84,10 +85,8 @@ app.on('ready', () => {
   startReminders();
 
   const settings = await loadSettings();
-  // A persisted selection that is no longer a project (e.g. saved before projects were validated) is dropped.
-  activeProjectPath = settings.selectedProjectPath && (await isProjectDirectory(settings.selectedProjectPath))
-    ? settings.selectedProjectPath
-    : null;
+  // A saved selection that is no longer a project is forgotten, and cleared from the settings.
+  activeProjectPath = await restoreActiveProject(settings.selectedProjectPath, isProjectDirectory, () => void saveSettings({ selectedProjectPath: '' }));
   rootDirPath = settings.lastProjectPath || null;
 
   ipcMain.handle('settings:get', () => loadSettings());

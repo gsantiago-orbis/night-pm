@@ -67,12 +67,35 @@ describe('Tab in running text', () => {
     press(p, 'Tab');
     expect(roundTrip(p).types).toEqual(['paragraph']);
   });
-  it('never creates leading indentation: no-op at line start, but consumed', () => {
+  it('indents at line start with non-breaking spaces, which stay a paragraph after the round-trip', () => {
     const e = make('hello');
     e.commands.setTextSelection(1);
     expect(press(e, 'Tab')).toBe(true);
-    expect(e.state.doc.textContent).toBe('hello');
+    expect(e.state.doc.textContent).toBe('\u00A0\u00A0\u00A0\u00A0hello');
+    const r = roundTrip(e);
+    expect(r.types).toEqual(['paragraph']);
+    expect(r.again).toBe(r.md);
+    expect(r.md).toContain('\u00A0\u00A0\u00A0\u00A0hello');
+  });
+  it('repeated Tabs deepen the indent, and Shift+Tab takes it back one step at a time', () => {
+    const e = make('hello');
+    e.commands.setTextSelection(1);
+    press(e, 'Tab');
+    press(e, 'Tab');
+    expect(e.state.doc.textContent).toBe('\u00A0'.repeat(8) + 'hello');
     expect(roundTrip(e).types).toEqual(['paragraph']);
+    cursorAfter(e, '\u00A0'.repeat(8));
+    expect(press(e, 'Tab', true)).toBe(true);
+    expect(e.state.doc.textContent).toBe('\u00A0'.repeat(4) + 'hello');
+    press(e, 'Tab', true);
+    expect(e.state.doc.textContent).toBe('hello');
+    expect(press(e, 'Tab', true)).toBe(false);
+  });
+  it('indenting a paragraph after a heading leaves the heading alone', () => {
+    const e = make('# Title\n\ntext');
+    cursorAfter(e, 'text', -4);
+    press(e, 'Tab');
+    expect(roundTrip(e).types).toEqual(['heading', 'paragraph']);
   });
   it('does not destroy a range selection', () => {
     const e = make('hello world');
