@@ -93,6 +93,7 @@ contextBridge.exposeInMainWorld("appAPI", {
     reject: (id: string) => ipcRenderer.invoke("tasks:reject", id),
     save: (req: unknown) => ipcRenderer.invoke("tasks:save", req),
     delete: (req: unknown, confirmDelete: boolean) => ipcRenderer.invoke("tasks:delete", req, confirmDelete),
+    resolveConflict: (req: unknown) => ipcRenderer.invoke("tasks:resolveConflict", req),
     importTodos: () => ipcRenderer.invoke("tasks:importTodos"),
     saveReport: (content: string, date: string) => ipcRenderer.invoke("tasks:saveReport", content, date),
     onChanged: (callback: () => void) => {

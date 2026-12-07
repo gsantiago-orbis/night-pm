@@ -19,10 +19,12 @@ import type {
   TaskProblem,
   TaskScope,
 } from '../../shared/tasks';
+import { mergeVersions, type TaskConflict, type Picks } from '../../shared/conflict';
 import { isSafeExternalUrl } from '../../shared/url';
-import { DATE_PATTERN, serializeTask, validateTaskInput, type TaskInput } from './task-file';
+import { DATE_PATTERN, parseTaskFile, serializeTask, validateTaskInput, type TaskInput } from './task-file';
 import {
   dirFor,
+  findConflicts,
   hashContent,
   listTasksIn,
   newTaskFileName,
@@ -433,6 +435,48 @@ export class TaskService {
     });
     await writeNewFile(taskPath(dir, next.file), serializeTask(next));
     return next;
+  }
+
+  // ── sync conflicts ──────────────────────────────────────
+
+  /** Pairs of files with the same id, in both folders. */
+  async listConflicts(dirs: TaskDirs): Promise<TaskConflict[]> {
+    const [project, team] = await Promise.all([
+      dirs.project ? findConflicts(dirs.project, 'project') : [],
+      dirs.team ? findConflicts(dirs.team, 'team') : [],
+    ]);
+    return [...project, ...team];
+  }
+
+  /**
+   * Settle one conflict: write the merged task into file A and move file B to the Trash.
+   * Both files are re-read and must still match what the user was shown, so a sync that landed
+   * in the meantime cannot be overwritten by a stale choice. Nothing is deleted for good.
+   */
+  async resolveConflict(dirs: TaskDirs, req: { scope: TaskScope; id: string; fileA: string; fileB: string; hashA: string; hashB: string; picks: Picks }): Promise<Result<{ task: Task }>> {
+    const dir = dirFor(dirs, req.scope);
+    if (!dir) return fail('That folder is not available.');
+    try {
+      if (req.fileA === req.fileB) return fail('Pick two different files.');
+      const [pathA, pathB] = [taskPath(dir, req.fileA), taskPath(dir, req.fileB)];
+      const [rawA, rawB] = [await readRaw(pathA), await readRaw(pathB)];
+      if (rawA === null || rawB === null) return fail('One of the two files is gone. Reload and look again.');
+      if (hashContent(rawA) !== req.hashA || hashContent(rawB) !== req.hashB) return fail('One of the files changed after you opened this. Reload and look again.');
+      const [a, b] = [parseTaskFile(rawA, req.fileA, req.scope), parseTaskFile(rawB, req.fileB, req.scope)];
+      if (!a.ok || !b.ok) return fail('One of the files can no longer be read as a task.');
+      if (a.task.id !== req.id || b.task.id !== req.id) return fail('These files no longer share an id.');
+      const merged = mergeVersions(a.task, b.task, req.picks, this.stamp());
+      const content = serializeTask(merged);
+      await replaceFile(pathA, content);
+      try {
+        await this.deps.trash(pathB);
+      } catch (err) {
+        return fail(`The merged task was saved in ${req.fileA}, but ${req.fileB} could not be moved to the Trash (${err instanceof Error ? err.message : 'unknown error'}). Remove it yourself.`);
+      }
+      return { ok: true, task: { ...merged, hash: hashContent(content) } };
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : 'Could not resolve the conflict.');
+    }
   }
 
   // ── bringing the old to-do list over ────────────────────

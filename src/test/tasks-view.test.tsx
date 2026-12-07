@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import { TasksView } from '../renderer/components/Tasks/TasksView';
 import { describeResult } from '../renderer/components/Tasks/ProposalsDialog';
+import type { TaskConflict } from '../shared/conflict';
 import { blankTask, type ApplyResult, type Proposal, type Task } from '../shared/tasks';
 
 const task = (over: Partial<Task> & { title: string }): Task => blankTask({
@@ -33,13 +34,14 @@ const api = {
   delete: vi.fn(),
   importTodos: vi.fn(),
   saveReport: vi.fn(),
+  resolveConflict: vi.fn(),
   onChanged: vi.fn(() => () => undefined),
 };
 
 const settings = { get: vi.fn() };
 
-function setup(opts: { tasks?: Task[]; proposals?: Proposal[]; dirs?: { project: string | null; team: string | null }; problems?: Array<{ file: string; scope: 'project' | 'team'; error: string }> } = {}) {
-  api.list.mockResolvedValue({ tasks: opts.tasks ?? TASKS, problems: opts.problems ?? [], dirs: opts.dirs ?? { project: '/p/tasks', team: '/team' } });
+function setup(opts: { conflicts?: TaskConflict[]; tasks?: Task[]; proposals?: Proposal[]; dirs?: { project: string | null; team: string | null }; problems?: Array<{ file: string; scope: 'project' | 'team'; error: string }> } = {}) {
+  api.list.mockResolvedValue({ conflicts: opts.conflicts ?? [], tasks: opts.tasks ?? TASKS, problems: opts.problems ?? [], dirs: opts.dirs ?? { project: '/p/tasks', team: '/team' } });
   api.proposals.mockResolvedValue(opts.proposals ?? []);
   return render(<TasksView onClose={() => undefined} />);
 }
@@ -390,5 +392,48 @@ describe('status report', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Report/ }));
     fireEvent.click(screen.getByRole('button', { name: /Save to project/ }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Disk full/);
+  });
+});
+
+describe('sync conflicts', () => {
+  const A = task({ title: 'Spec', id: 'T1', file: 'spec.md', hash: 'ha', status: 'doing', tags: ['a'], updated: '2026-02-01T00:00:00.000Z' });
+  const B = task({ title: 'Spec', id: 'T1', file: 'spec-LAPTOP.md', hash: 'hb', status: 'done', tags: ['b'], updated: '2026-02-05T00:00:00.000Z' });
+  const conflict: TaskConflict = { scope: 'project', id: 'T1', a: A, b: B };
+
+  it('offers to resolve, shows only what differs, and defaults to the newer copy with lists kept together', async () => {
+    setup({ conflicts: [conflict] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Resolve…' }));
+    const diffs = await screen.findByRole('group', { name: 'Differences' });
+    expect(within(diffs).getAllByRole('group').map((g) => g.querySelector('legend')?.textContent)).toEqual(['Status', 'Tags']);
+    expect((screen.getByLabelText('Status: version B') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Tags: keep both') as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText('spec-LAPTOP.md', { selector: 'div' })).toBeTruthy();
+  });
+  it('sends the files, the hashes it was shown and the user\'s choices', async () => {
+    api.resolveConflict.mockResolvedValue({ ok: true, task: A });
+    setup({ conflicts: [conflict] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Resolve…' }));
+    fireEvent.click(await screen.findByLabelText('Status: version A'));
+    fireEvent.click(screen.getByRole('button', { name: /Merge into spec\.md/ }));
+    await waitFor(() => expect(api.resolveConflict).toHaveBeenCalledTimes(1));
+    const req = api.resolveConflict.mock.calls[0][0];
+    expect(req).toMatchObject({ scope: 'project', id: 'T1', fileA: 'spec.md', fileB: 'spec-LAPTOP.md', hashA: 'ha', hashB: 'hb' });
+    expect(req.picks).toMatchObject({ status: 'a', tags: 'both' });
+  });
+  it('shows why a merge was refused', async () => {
+    api.resolveConflict.mockResolvedValue({ ok: false, error: 'One of the files changed after you opened this.' });
+    setup({ conflicts: [conflict] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Resolve…' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Merge into/ }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/changed after you opened/);
+  });
+  it('says so when the copies are identical, and shows no banner without conflicts', async () => {
+    setup({ conflicts: [{ ...conflict, b: { ...A, file: 'spec-copy.md', hash: 'hc' } }] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Resolve…' }));
+    expect((await screen.findByText(/say exactly the same thing/)).textContent).toMatch(/spec-copy\.md/);
+    cleanup();
+    setup();
+    await screen.findByRole('listitem', { name: 'Ana' });
+    expect(screen.queryByRole('button', { name: 'Resolve…' })).toBeNull();
   });
 });

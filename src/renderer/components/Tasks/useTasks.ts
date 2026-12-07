@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
+import type { TaskConflict } from '../../../shared/conflict';
 import type { Proposal, Task, TaskProblem } from '../../../shared/tasks';
 import { useAppStore } from '../../store';
 
 export interface TasksState {
   tasks: Task[];
   problems: TaskProblem[];
+  conflicts: TaskConflict[];
   dirs: { project: string | null; team: string | null };
   proposals: Proposal[];
   loaded: boolean;
 }
 
-const EMPTY: TasksState = { tasks: [], problems: [], dirs: { project: null, team: null }, proposals: [], loaded: false };
+const EMPTY: TasksState = { tasks: [], problems: [], conflicts: [], dirs: { project: null, team: null }, proposals: [], loaded: false };
 
 async function fetchState(): Promise<TasksState> {
   const [list, proposals] = await Promise.all([window.appAPI.tasks.list(), window.appAPI.tasks.proposals()]);

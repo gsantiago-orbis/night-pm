@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { z } from 'zod';
+import { CONFLICT_FIELDS, type TaskConflict } from '../../shared/conflict';
 import type { ApplyResult, Proposal, Task, TaskProblem } from '../../shared/tasks';
 import { taskService } from './index';
 import { writeReportFile, type TaskDirs } from './task-store';
@@ -36,9 +37,22 @@ const fields = z
   })
   .strict();
 const saveRequest = z.object({ scope, id: z.string().max(200).optional(), expectedHash: z.string().max(64).optional(), fields }).strict();
+const pickEnum = z.enum(['a', 'b', 'both']);
+const resolveRequest = z
+  .object({
+    scope,
+    id: z.string().max(200),
+    fileA: z.string().max(300),
+    fileB: z.string().max(300),
+    hashA: z.string().max(64),
+    hashB: z.string().max(64),
+    picks: z.object(Object.fromEntries(CONFLICT_FIELDS.map((f) => [f.key, pickEnum.optional()]))).strict(),
+  })
+  .strict();
 const deleteRequest = z.object({ scope, id: z.string().max(200), expectedHash: z.string().max(64).optional() }).strict();
 
 export interface TaskListResponse {
+  conflicts: TaskConflict[];
   tasks: Task[];
   problems: TaskProblem[];
   dirs: TaskDirs;
@@ -84,7 +98,7 @@ export function registerTaskIpc(getDirs: () => TaskDirs) {
   ipcMain.handle('tasks:list', async (): Promise<TaskListResponse> => {
     const dirs = getDirs();
     ensureWatchers(dirs);
-    return { ...(await taskService.list(dirs)), dirs };
+    return { ...(await taskService.list(dirs)), conflicts: await taskService.listConflicts(dirs), dirs };
   });
 
   ipcMain.handle('tasks:proposals', (): Proposal[] => taskService.listProposals());
@@ -104,6 +118,14 @@ export function registerTaskIpc(getDirs: () => TaskDirs) {
     const parsed = saveRequest.safeParse(raw);
     if (!parsed.success) return { ok: false, error: 'Invalid task data.' };
     const result = await taskService.userSave(getDirs(), parsed.data);
+    broadcast();
+    return result;
+  });
+
+  ipcMain.handle('tasks:resolveConflict', async (_event, raw: unknown) => {
+    const parsed = resolveRequest.safeParse(raw);
+    if (!parsed.success) return { ok: false, error: 'Invalid request.' };
+    const result = await taskService.resolveConflict(getDirs(), parsed.data);
     broadcast();
     return result;
   });

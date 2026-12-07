@@ -1,3 +1,4 @@
+import type { Picks, TaskConflict } from '../shared/conflict';
 import type { ApplyResult, Proposal, Task, TaskLink, TaskProblem, TaskScope } from '../shared/tasks';
 export interface DirEntry {
   name: string;
@@ -214,13 +215,15 @@ export interface ProviderAvailability {
 export interface ShellResult { ok: boolean; error?: string }
 
 export interface TasksAPI {
-  list: () => Promise<{ tasks: Task[]; problems: TaskProblem[]; dirs: { project: string | null; team: string | null } }>;
+  list: () => Promise<{ tasks: Task[]; problems: TaskProblem[]; conflicts: TaskConflict[]; dirs: { project: string | null; team: string | null } }>;
   proposals: () => Promise<Proposal[]>;
   /** Write an approved proposal. A delete needs `confirmDelete: true`, passed only after a second prompt. */
   apply: (id: string, opts?: { confirmDelete?: boolean }) => Promise<ApplyResult>;
   reject: (id: string) => Promise<boolean>;
   save: (req: TaskSaveRequest) => Promise<{ ok: true; task: Task } | { ok: false; error: string }>;
   delete: (req: TaskDeleteRequest, confirmDelete: boolean) => Promise<{ ok: boolean; error?: string }>;
+  /** Merge two files that share an id into the first one (using the choices) and move the second to the Trash. */
+  resolveConflict: (req: { scope: TaskScope; id: string; fileA: string; fileB: string; hashA: string; hashB: string; picks: Picks }) => Promise<{ ok: true; task: Task } | { ok: false; error: string }>;
   /** Copy to-dos from todos.json into task files (same ids; nothing is overwritten or removed). */
   importTodos: () => Promise<{ ok: true; imported: number; skipped: number } | { ok: false; error: string }>;
   /** Save a status report as reports/status-YYYY-MM-DD.md in the project (never replaces an earlier one). */

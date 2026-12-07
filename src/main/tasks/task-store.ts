@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import type { TaskConflict } from '../../shared/conflict';
 import type { Task, TaskProblem, TaskScope } from '../../shared/tasks';
 import { parseTaskFile } from './task-file';
 
@@ -138,4 +139,35 @@ export async function writeReportFile(dir: string, date: string, content: string
     }
   }
   throw new Error('Too many reports for this day.');
+}
+
+/**
+ * Files that share an id because a sync tool kept both copies of an edit made in two places.
+ * A is the file the board shows (first by name); each other file with that id is a B. Files that
+ * cannot be read as tasks are not offered here; they stay in the "could not be read" list.
+ */
+export async function findConflicts(dir: string, scope: TaskScope): Promise<TaskConflict[]> {
+  let names: string[];
+  try {
+    names = (await fs.readdir(dir)).filter(isTaskFileName).sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+  const first = new Map<string, Task>();
+  const out: TaskConflict[] = [];
+  for (const file of names) {
+    let raw: string;
+    try {
+      raw = await fs.readFile(path.join(dir, file), 'utf-8');
+    } catch {
+      continue;
+    }
+    const parsed = parseTaskFile(raw, file, scope);
+    if (!parsed.ok) continue;
+    const task = { ...parsed.task, hash: hashContent(raw) };
+    const a = first.get(task.id);
+    if (a) out.push({ scope, id: task.id, a, b: task });
+    else first.set(task.id, task);
+  }
+  return out;
 }

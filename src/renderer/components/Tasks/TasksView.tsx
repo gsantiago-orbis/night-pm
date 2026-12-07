@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { UNASSIGNED, filterTasks, groupByAssignee, memberKey, parseIdentities, type Task, type TaskScope } from '../../../shared/tasks';
+import { ConflictDialog } from './ConflictDialog';
 import { ReportDialog } from './ReportDialog';
 import { ProposalsDialog } from './ProposalsDialog';
 import { TaskBoard, type GroupBy, type Move } from './TaskBoard';
@@ -22,7 +23,7 @@ type Editing = { task: Task } | { defaults: NewTaskDefaults } | null;
 
 /** The Tasks board: every task from the project and the shared team folder, grouped by status or by team member. */
 export function TasksView({ onClose }: TasksViewProps) {
-  const { tasks, problems, dirs, proposals, loaded } = useTasks();
+  const { tasks, problems, conflicts, dirs, proposals, loaded } = useTasks();
   const [groupBy, setGroupBy] = useState<GroupBy>('member');
   const [scope, setScope] = useState<TaskScope | 'all'>('all');
   const [assignee, setAssignee] = useState('');
@@ -33,6 +34,7 @@ export function TasksView({ onClose }: TasksViewProps) {
   const [editing, setEditing] = useState<Editing>(null);
   const [showProposals, setShowProposals] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  const [showConflicts, setShowConflicts] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -179,6 +181,16 @@ export function TasksView({ onClose }: TasksViewProps) {
         </label>
       </div>
 
+      {conflicts.length > 0 && (
+        <div className="flex items-center gap-2 border-b border-border bg-tone-yellow/10 px-4 py-2 text-xs">
+          <WarningCircle size={14} className="text-tone-yellow" weight="fill" />
+          <span className="flex-1 font-medium text-foreground">
+            {conflicts.length} {conflicts.length === 1 ? 'task has' : 'tasks have'} two copies from a sync conflict. Choose what to keep.
+          </span>
+          <Button size="sm" className="h-6 text-xs" onClick={() => setShowConflicts(true)}>Resolve…</Button>
+        </div>
+      )}
+
       {problems.length > 0 && (
         <div className="border-b border-border bg-tone-yellow/10 px-4 py-2 text-xs">
           <button type="button" className="flex items-center gap-1.5 font-medium text-foreground" aria-expanded={showProblems} onClick={() => setShowProblems((v) => !v)}>
@@ -229,6 +241,7 @@ export function TasksView({ onClose }: TasksViewProps) {
           onClose={() => setEditing(null)}
         />
       )}
+      {showConflicts && <ConflictDialog conflicts={conflicts} onClose={() => setShowConflicts(false)} />}
       {showReport && <ReportDialog tasks={tasks} canSave={scopes.project} onClose={() => setShowReport(false)} />}
       {showProposals && <ProposalsDialog proposals={proposals} onClose={() => setShowProposals(false)} />}
     </div>
