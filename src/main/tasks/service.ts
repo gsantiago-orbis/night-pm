@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import * as path from 'node:path';
 import { EventEmitter } from 'node:events';
 import {
   blankTask,
@@ -11,6 +12,7 @@ import type {
   ApplyResult,
   CommitOutcome,
   Proposal,
+  ProposalOutcome,
   Task,
   TaskChange,
   TaskLink,
@@ -51,7 +53,11 @@ export interface ServiceDeps {
   /** Commit one file with a short subject and an optional body; never throws. */
   commit: (filePath: string, subject: string, body?: string) => Promise<CommitOutcome>;
   now: () => Date;
+  /** Keeps pending proposals and recent outcomes across restarts. Must not throw. */
+  store?: { load: () => unknown; save: (data: unknown) => void };
 }
+
+const MAX_HISTORY = 50;
 
 /** What the app keeps about a proposal; the renderer only ever sees the `Proposal` part. */
 interface Stored {
@@ -114,7 +120,52 @@ export class TaskService {
   private readonly pending = new Map<string, Stored>();
   private readonly events = new EventEmitter();
 
-  constructor(private readonly deps: ServiceDeps) {}
+  private history: ProposalOutcome[] = [];
+
+  constructor(private readonly deps: ServiceDeps) {
+    this.restore();
+  }
+
+  /** Proposals and outcomes survive a restart. Anything malformed or expired in the file is dropped. */
+  restore() {
+    const data = this.deps.store?.load();
+    if (typeof data !== 'object' || data === null) return;
+    const { pending, history } = data as { pending?: unknown; history?: unknown };
+    const now = this.deps.now().getTime();
+    const str = (v: unknown) => typeof v === 'string';
+    if (Array.isArray(pending)) {
+      for (const raw of pending) {
+        const s = raw as Partial<Stored> | null;
+        const p = s?.proposal;
+        if (!s || !p || !str(p.id) || !str(p.file) || !str(p.expiresAt) || !str(s.dir) || !path.isAbsolute(s.dir as string)) continue;
+        if (!['create', 'update', 'delete'].includes(p.kind) || Date.parse(p.expiresAt) <= now) continue;
+        if (s.baseHash !== null && !str(s.baseHash)) continue;
+        this.pending.set(p.id, { proposal: p, dir: s.dir as string, baseHash: s.baseHash ?? null, before: s.before ? blankTask(s.before) : null, after: s.after ? blankTask(s.after) : null });
+      }
+    }
+    if (Array.isArray(history)) {
+      this.history = history.filter((h): h is ProposalOutcome => typeof h === 'object' && h !== null && str((h as ProposalOutcome).id) && str((h as ProposalOutcome).outcome)).slice(-MAX_HISTORY);
+    }
+  }
+
+  private persist() {
+    try {
+      this.deps.store?.save({ pending: [...this.pending.values()], history: this.history });
+    } catch {
+      // Not being able to remember proposals must never break applying them.
+    }
+  }
+
+  private record(proposal: Proposal, outcome: ProposalOutcome['outcome'], reason?: string) {
+    this.history.push({ id: proposal.id, kind: proposal.kind, title: proposal.title, proposedBy: proposal.proposedBy, outcome, ...(reason ? { reason } : {}), at: this.stamp() });
+    if (this.history.length > MAX_HISTORY) this.history.splice(0, this.history.length - MAX_HISTORY);
+  }
+
+  /** What happened to recent proposals, newest last. Agents read this to avoid repeating a rejected idea. */
+  recentOutcomes(): ProposalOutcome[] {
+    this.sweep();
+    return [...this.history];
+  }
 
   /** Called whenever the set of pending proposals changes. Returns an unsubscribe function. */
   onProposalsChanged(listener: () => void): () => void {
@@ -123,6 +174,7 @@ export class TaskService {
   }
 
   private changed() {
+    this.persist();
     this.events.emit('changed');
   }
 
@@ -265,6 +317,7 @@ export class TaskService {
     for (const [id, s] of this.pending) {
       if (Date.parse(s.proposal.expiresAt) <= now) {
         this.pending.delete(id);
+        this.record(s.proposal, 'expired');
         removed = true;
       }
     }
@@ -277,9 +330,12 @@ export class TaskService {
   }
 
   reject(proposalId: string): boolean {
-    const removed = this.pending.delete(proposalId);
-    if (removed) this.changed();
-    return removed;
+    const stored = this.pending.get(proposalId);
+    if (!stored) return false;
+    this.pending.delete(proposalId);
+    this.record(stored.proposal, 'rejected');
+    this.changed();
+    return true;
   }
 
   /**
@@ -328,6 +384,7 @@ export class TaskService {
     }
 
     this.pending.delete(proposalId);
+    this.record(proposal, 'applied');
     this.changed();
     const message = commitMessage(proposal);
     const commit = await this.deps.commit(target, message.subject, message.body);
@@ -337,6 +394,8 @@ export class TaskService {
 
   /** A proposal that can no longer be applied safely is dropped; the agent has to propose again from the current file. */
   private stale(proposalId: string, why: string): ApplyResult {
+    const stored = this.pending.get(proposalId);
+    if (stored) this.record(stored.proposal, 'stale', why);
     this.pending.delete(proposalId);
     this.changed();
     return { ok: false, error: `${why} Nothing was written. Ask the agent to propose the change again.` };

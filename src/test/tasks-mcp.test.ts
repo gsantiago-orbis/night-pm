@@ -98,7 +98,8 @@ describe('proposing', () => {
     }
     expect(await fs.readFile(path.join(project, 'tasks', 'a.md'), 'utf-8')).toBe(before);
     expect(await tree()).toEqual({ project: ['a.md'], team: [] });
-    const pending = JSON.parse((await call('task_list_proposals')).text);
+    const { pending, recent } = JSON.parse((await call('task_list_proposals')).text);
+    expect(recent).toEqual([]);
     expect(pending.map((p: { kind: string }) => p.kind)).toEqual(['create', 'update', 'delete']);
     expect(pending[0].proposedBy).toBe('claude-code');
   });

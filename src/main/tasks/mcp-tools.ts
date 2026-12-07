@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { STATUS_LABELS, TASK_PRIORITIES, TASK_STATUSES, UNASSIGNED, groupByAssignee, memberKey, type Proposal, type Task } from '../../shared/tasks';
+import { STATUS_LABELS, TASK_PRIORITIES, TASK_REPEATS, TASK_STATUSES, UNASSIGNED, groupByAssignee, memberKey, type Proposal, type Task } from '../../shared/tasks';
 import type { McpContext, McpTool, ToolResult } from '../tool-handlers';
 import { taskService } from './index';
 
@@ -18,6 +18,7 @@ const NOT_APPLIED = 'Nothing has been changed yet: the user must review and appl
 const summary = (t: Task) => ({
   id: t.id, title: t.title, status: t.status, assignee: t.assignee || null, due: t.due || null, priority: t.priority || null,
   tags: t.tags, links: t.links, scope: t.scope, file: t.file, updated: t.updated,
+  remind: t.remind || null, repeat: t.repeat || null, parent: t.parent || null, blockedBy: t.blockedBy, completed: t.completed || null,
 });
 
 const proposalView = (p: Proposal) => ({ id: p.id, kind: p.kind, scope: p.scope, taskId: p.taskId, title: p.title, summary: p.summary, proposedBy: p.proposedBy, expiresAt: p.expiresAt });
@@ -32,6 +33,10 @@ const fields = {
   priority: z.enum([...TASK_PRIORITIES, '']).optional(),
   tags: z.array(z.string()).optional().describe('Replaces all tags'),
   body: z.string().optional().describe('Markdown notes. Replaces the whole body.'),
+  remind: z.string().optional().describe('Reminder for the assignee, local time YYYY-MM-DDTHH:MM, or empty string to clear'),
+  repeat: z.enum([...TASK_REPEATS, '']).optional().describe('Recurrence. Finishing the task creates the next one. Empty string stops repeating.'),
+  parent: z.string().optional().describe('Id of the task this is a subtask of, or empty string for none'),
+  blockedBy: z.array(z.string()).optional().describe('Ids of tasks that must finish first. Replaces the list.'),
 };
 
 type Args = Record<string, unknown>;
@@ -76,7 +81,7 @@ export const taskTools: Record<string, McpTool> = {
       const a = raw as { id: string; scope?: 'project' | 'team' };
       const found = await taskService.locate(ctx.taskDirs, a.id, a.scope);
       if (!found.ok) return err(found.error);
-      return json({ ...summary(found.found.task), created: found.found.task.created, notes: found.found.task.body });
+      return json({ ...summary(found.found.task), created: found.found.task.created, notes: found.found.task.body, comments: found.found.task.comments });
     },
   },
 
@@ -96,10 +101,10 @@ export const taskTools: Record<string, McpTool> = {
   },
 
   task_list_proposals: {
-    description: 'List changes that are waiting for the user to approve. Check this before proposing the same change again. Read-only.',
+    description: 'List changes waiting for the user to approve (pending), and what happened to recent proposals (recent: applied, rejected, expired, or stale with the reason). Check this before proposing the same change again, and do not re-propose something the user rejected. Read-only.',
     skipProjectCheck: true,
     schema: {},
-    handler: async () => json(taskService.listProposals().map(proposalView)),
+    handler: async () => json({ pending: taskService.listProposals().map(proposalView), recent: taskService.recentOutcomes() }),
   },
 
   task_propose_create: {
@@ -122,9 +127,11 @@ export const taskTools: Record<string, McpTool> = {
       addLinks: z.array(linkSchema).optional().describe('Links to add (existing links are kept)'),
       removeLinks: z.array(z.string()).optional().describe('URLs of links to remove'),
       appendBody: z.string().optional().describe('Markdown to add to the end of the notes without replacing them'),
+      addComment: z.string().optional().describe('Add one comment to the task history (recorded as coming from you)'),
     },
     handler: async (ctx, raw) => {
       const { id, scope, ...patch } = raw as Args & { id: string; scope?: 'project' | 'team' };
+      if (patch.addComment) patch.commentBy = proposedBy(ctx);
       return proposed(await taskService.proposeUpdate(ctx.taskDirs, id, scope, patch as never, proposedBy(ctx)));
     },
   },

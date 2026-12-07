@@ -20,6 +20,7 @@ export const taskService = new TaskService(deps);
 /** Called once at startup with the Electron-backed implementations. */
 export function configureTaskService(overrides: Partial<ServiceDeps>): void {
   Object.assign(deps, overrides);
+  if (overrides.store) taskService.restore();
 }
 
 /** `<project>/tasks` and the shared team folder (absolute paths only; anything else is ignored). */

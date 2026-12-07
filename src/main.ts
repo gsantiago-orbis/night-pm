@@ -63,7 +63,20 @@ app.on('ready', () => {
   Menu.setApplicationMenu(applicationMenu);
 
   registerIpcHandlers();
-  configureTaskService({ trash: (filePath) => shell.trashItem(filePath) });
+  const proposalsFile = nodePath.join(app.getPath('userData'), 'task-proposals.json');
+  configureTaskService({
+    trash: (filePath) => shell.trashItem(filePath),
+    store: {
+      load: () => {
+        try {
+          return JSON.parse(fs.readFileSync(proposalsFile, 'utf-8'));
+        } catch {
+          return null;
+        }
+      },
+      save: (data) => fs.writeFileSync(proposalsFile, JSON.stringify(data), 'utf-8'),
+    },
+  });
   registerTaskIpc(() => resolveTaskDirs(activeProjectPath, getSetting('teamTasksFolder')));
   registerWindowIpc();
   registerShortcuts();

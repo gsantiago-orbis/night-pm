@@ -95,6 +95,18 @@ export interface Proposal {
   expiresAt: string;
 }
 
+/** What became of a proposal, so the agent that made it can learn from the answer. */
+export interface ProposalOutcome {
+  id: string;
+  kind: ProposalKind;
+  title: string;
+  proposedBy: string;
+  outcome: 'applied' | 'rejected' | 'expired' | 'stale';
+  /** Why it was not applied, when known. */
+  reason?: string;
+  at: string;
+}
+
 export type CommitOutcome =
   | { status: 'committed'; sha: string }
   | { status: 'skipped'; reason: string }

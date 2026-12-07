@@ -118,3 +118,58 @@ describe('relations and comments through the gate', () => {
     expect((await all())[0].comments).toHaveLength(2);
   });
 });
+
+describe('feedback and persistence', () => {
+  it('records applied, rejected and stale outcomes for the agent, with the reason', async () => {
+    const a = must(await svc.userSave(dirs, { scope: 'project', fields: { title: 'A' } }));
+    const ok = must(await svc.proposeUpdate(dirs, a.task.id, undefined, { priority: 'high' }, 'claude'));
+    const no = must(await svc.proposeUpdate(dirs, a.task.id, undefined, { status: 'doing' }, 'claude'));
+    const old = must(await svc.proposeUpdate(dirs, a.task.id, undefined, { assignee: 'bo' }, 'claude'));
+    expect((await svc.apply(ok.proposal.id)).ok).toBe(true);
+    expect(svc.reject(no.proposal.id)).toBe(true);
+    // the first apply changed the file, so this one is stale
+    expect((await svc.apply(old.proposal.id)).ok).toBe(false);
+    const recent = svc.recentOutcomes();
+    expect(recent.map((r) => r.outcome)).toEqual(['applied', 'rejected', 'stale']);
+    expect(recent[2].reason).toMatch(/changed on disk/);
+    expect(recent[0]).toMatchObject({ proposedBy: 'claude', kind: 'update' });
+  });
+  it('records expiry', async () => {
+    let t = new Date('2026-03-04T09:00:00.000Z').getTime();
+    const timed = new TaskService({ ...deps, now: () => new Date(t) });
+    const a = must(await timed.userSave(dirs, { scope: 'project', fields: { title: 'A' } }));
+    must(await timed.proposeUpdate(dirs, a.task.id, undefined, { priority: 'high' }, 'claude'));
+    t += 25 * 3600_000;
+    expect(timed.listProposals()).toEqual([]);
+    expect(timed.recentOutcomes().map((o) => o.outcome)).toEqual(['expired']);
+  });
+  it('pending proposals and outcomes survive a restart, and still refuse when the file changed', async () => {
+    let saved: unknown = null;
+    const store = { load: () => saved, save: (d: unknown) => { saved = JSON.parse(JSON.stringify(d)); } };
+    const first = new TaskService({ ...deps, store });
+    const a = must(await first.userSave(dirs, { scope: 'project', fields: { title: 'A' } }));
+    const keep = must(await first.proposeUpdate(dirs, a.task.id, undefined, { priority: 'high' }, 'claude'));
+    const gone = must(await first.proposeUpdate(dirs, a.task.id, undefined, { status: 'doing' }, 'claude'));
+    first.reject(gone.proposal.id);
+
+    const second = new TaskService({ ...deps, store });
+    expect(second.listProposals().map((p) => p.id)).toEqual([keep.proposal.id]);
+    expect(second.recentOutcomes().map((o) => o.outcome)).toEqual(['rejected']);
+    const r = await second.apply(keep.proposal.id);
+    expect(r.ok).toBe(true);
+    expect((await all())[0].priority).toBe('high');
+
+    // a change made while the app was closed makes the restored proposal stale
+    const third = new TaskService({ ...deps, store });
+    const p2 = must(await third.proposeUpdate(dirs, a.task.id, undefined, { status: 'done' }, 'claude'));
+    const fourth = new TaskService({ ...deps, store });
+    must(await svc.userSave(dirs, { scope: 'project', id: a.task.id, fields: { title: 'Edited meanwhile' } }));
+    expect((await fourth.apply(p2.proposal.id)).ok).toBe(false);
+  });
+  it('ignores a corrupt or expired state file', () => {
+    const bad = new TaskService({ ...deps, store: { load: () => ({ pending: [{ proposal: { id: 1 } }, 'x', null, { proposal: { id: 'p', file: 'f.md', kind: 'update', expiresAt: '2000-01-01T00:00:00Z' }, dir: '/x', baseHash: null }], history: 'nope' }), save: () => undefined } });
+    expect(bad.listProposals()).toEqual([]);
+    expect(bad.recentOutcomes()).toEqual([]);
+    expect(new TaskService({ ...deps, store: { load: () => { return 42; }, save: () => undefined } }).listProposals()).toEqual([]);
+  });
+});
