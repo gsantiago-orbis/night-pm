@@ -216,6 +216,16 @@ export interface ProviderAvailability {
 
 export interface ShellResult { ok: boolean; error?: string }
 
+export interface ArchivedTask {
+  file: string;
+  scope: TaskScope;
+  id: string;
+  title: string;
+  assignee: string;
+  due: string;
+  archivedAt: string;
+}
+
 export interface TasksAPI {
   list: () => Promise<{ tasks: Task[]; problems: TaskProblem[]; conflicts: TaskConflict[]; dirs: { project: string | null; team: string | null } }>;
   proposals: () => Promise<Proposal[]>;
@@ -226,6 +236,10 @@ export interface TasksAPI {
   delete: (req: TaskDeleteRequest, confirmDelete: boolean) => Promise<{ ok: boolean; error?: string }>;
   /** Merge two files that share an id into the first one (using the choices) and move the second to the Trash. */
   resolveConflict: (req: { scope: TaskScope; id: string; fileA: string; fileB: string; hashA: string; hashB: string; picks: Picks }) => Promise<{ ok: true; task: Task } | { ok: false; error: string }>;
+  /** Tasks that were deleted from the board (soft delete), newest first. */
+  listArchived: () => Promise<ArchivedTask[]>;
+  /** Move an archived task back to its folder; it never replaces a task that is already there. */
+  restore: (req: { scope: TaskScope; file: string }) => Promise<{ ok: true; file: string } | { ok: false; error: string }>;
   /** Copy to-dos from todos.json into task files (same ids; nothing is overwritten or removed). */
   importTodos: () => Promise<{ ok: true; imported: number; skipped: number } | { ok: false; error: string }>;
   /** Save a status report as reports/status-YYYY-MM-DD.md in the project (never replaces an earlier one). */

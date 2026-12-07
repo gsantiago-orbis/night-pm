@@ -33,6 +33,8 @@ const api = {
   save: vi.fn(),
   delete: vi.fn(),
   importTodos: vi.fn(),
+  listArchived: vi.fn(async (): Promise<unknown[]> => []),
+  restore: vi.fn(),
   saveReport: vi.fn(),
   resolveConflict: vi.fn(),
   onChanged: vi.fn(() => () => undefined),
@@ -382,6 +384,36 @@ describe('proposals inbox', () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
     expect(await screen.findByText(/No changes are waiting/)).toBeTruthy();
+  });
+});
+
+describe('archived tasks', () => {
+  const archived = (over = {}) => ({ file: 'gone_deleted.md', scope: 'project' as const, id: 'G', title: 'Gone task', assignee: 'Ana', due: '2026-12-08', archivedAt: new Date(Date.now() - 3600_000).toISOString(), ...over });
+  it('lists what was deleted and says so when nothing was', async () => {
+    api.listArchived.mockResolvedValueOnce([]);
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Archived/ }));
+    expect(await screen.findByText('Nothing has been deleted.')).toBeTruthy();
+  });
+  it('restores a task and tells the board', async () => {
+    api.listArchived.mockResolvedValue([archived()]);
+    api.restore.mockResolvedValue({ ok: true, file: 'gone.md' });
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Archived/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Gone task')).toBeTruthy();
+    expect(within(dialog).getByText(/Ana · due 2026-12-08 · deleted/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Restore/ }));
+    await waitFor(() => expect(api.restore).toHaveBeenCalledWith({ scope: 'project', file: 'gone_deleted.md' }));
+    expect((await screen.findByRole('status')).textContent).toMatch(/Restored .Gone task. to the board/);
+  });
+  it('shows why a restore failed', async () => {
+    api.listArchived.mockResolvedValue([archived()]);
+    api.restore.mockResolvedValue({ ok: false, error: 'That folder is not available.' });
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Archived/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Restore/ }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not available/);
   });
 });
 

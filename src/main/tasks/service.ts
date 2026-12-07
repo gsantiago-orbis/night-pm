@@ -24,6 +24,9 @@ import { isSafeExternalUrl } from '../../shared/url';
 import { DATE_PATTERN, parseTaskFile, serializeTask, validateTaskInput, type TaskInput } from './task-file';
 import {
   archiveTaskFile,
+  listArchived,
+  restoreArchivedTask,
+  type ArchivedTask,
   dirFor,
   findConflicts,
   hashContent,
@@ -553,6 +556,26 @@ export class TaskService {
       return { ok: true, task: { ...after, hash: hashContent(content) }, ...(spawned ? { next: { title: spawned.title, due: spawned.due } } : {}) };
     } catch (err) {
       return fail(err instanceof Error ? err.message : 'Could not save the task.');
+    }
+  }
+
+  /** Everything archived (soft-deleted) in the project and team folders. */
+  async listArchived(dirs: TaskDirs): Promise<ArchivedTask[]> {
+    const lists = await Promise.all((['project', 'team'] as const).map((scope) => {
+      const dir = dirFor(dirs, scope);
+      return dir ? listArchived(dir, scope).catch(() => []) : Promise.resolve([]);
+    }));
+    return lists.flat().sort((a, b) => b.archivedAt.localeCompare(a.archivedAt));
+  }
+
+  /** Move an archived task back into its folder. Never overwrites a task that is already there. */
+  async restoreArchived(dirs: TaskDirs, req: { scope: TaskScope; file: string }): Promise<Result<{ file: string }>> {
+    const dir = dirFor(dirs, req.scope);
+    if (!dir) return fail('That folder is not available.');
+    try {
+      return { ok: true, file: await restoreArchivedTask(dir, req.scope, req.file) };
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : 'Could not restore the task.');
     }
   }
 

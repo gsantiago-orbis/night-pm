@@ -49,6 +49,7 @@ const resolveRequest = z
     picks: z.object(Object.fromEntries(CONFLICT_FIELDS.map((f) => [f.key, pickEnum.optional()]))).strict(),
   })
   .strict();
+const restoreRequest = z.object({ scope, file: z.string().max(300) }).strict();
 const deleteRequest = z.object({ scope, id: z.string().max(200), expectedHash: z.string().max(64).optional() }).strict();
 
 export interface TaskListResponse {
@@ -160,6 +161,16 @@ export function registerTaskIpc(getDirs: () => TaskDirs) {
     const parsed = deleteRequest.safeParse(raw);
     if (!parsed.success) return { ok: false, error: 'Invalid request.' };
     const result = await taskService.userDelete(getDirs(), { ...parsed.data, confirmDelete: confirmDelete === true });
+    broadcast();
+    return result;
+  });
+
+  ipcMain.handle('tasks:listArchived', async () => taskService.listArchived(getDirs()));
+
+  ipcMain.handle('tasks:restore', async (_event, raw: unknown) => {
+    const parsed = restoreRequest.safeParse(raw);
+    if (!parsed.success) return { ok: false, error: 'Invalid request.' };
+    const result = await taskService.restoreArchived(getDirs(), parsed.data);
     broadcast();
     return result;
   });

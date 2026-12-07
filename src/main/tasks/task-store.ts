@@ -139,6 +139,71 @@ export async function archiveTaskFile(dir: string, scope: TaskScope, file: strin
   throw new Error('Too many archived copies of this task already exist.');
 }
 
+export interface ArchivedTask {
+  file: string;
+  scope: TaskScope;
+  id: string;
+  title: string;
+  assignee: string;
+  due: string;
+  /** When the file was moved into the archive. */
+  archivedAt: string;
+}
+
+const ARCHIVED_NAME = /^[^/\\]+_deleted(-\d+)?\.md$/;
+
+/** Archived tasks of one folder, newest first. Unreadable files are still listed (by file name) so they can be restored. */
+export async function listArchived(dir: string, scope: TaskScope): Promise<ArchivedTask[]> {
+  const archiveDir = archiveDirFor(dir, scope);
+  let names: string[];
+  try {
+    names = (await fs.readdir(archiveDir)).filter((n) => ARCHIVED_NAME.test(n));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+  const rows: ArchivedTask[] = [];
+  for (const file of names) {
+    const full = path.join(archiveDir, file);
+    const [raw, stat] = await Promise.all([readRaw(full), fs.stat(full)]);
+    const parsed = raw === null ? null : parseTaskFile(raw, file, scope);
+    const task = parsed && parsed.ok ? parsed.task : null;
+    rows.push({
+      file,
+      scope,
+      id: task?.id ?? '',
+      title: task?.title ?? file,
+      assignee: task?.assignee ?? '',
+      due: task?.due ?? '',
+      archivedAt: (stat.birthtimeMs > 0 ? stat.birthtime : stat.mtime).toISOString(),
+    });
+  }
+  return rows.sort((a, b) => b.archivedAt.localeCompare(a.archivedAt));
+}
+
+/**
+ * Put an archived task back: `<name>_deleted.md` returns as `<name>.md`, or `<name>-restored.md`
+ * (then `-restored-2`, ...) when that name is taken. Nothing is ever overwritten.
+ */
+export async function restoreArchivedTask(dir: string, scope: TaskScope, archivedFile: string): Promise<string> {
+  if (!ARCHIVED_NAME.test(archivedFile)) throw new Error('That is not an archived task file.');
+  const source = path.join(archiveDirFor(dir, scope), archivedFile);
+  const base = archivedFile.replace(/_deleted(-\d+)?\.md$/, '');
+  await fs.mkdir(dir, { recursive: true });
+  for (let n = 0; n < 1000; n++) {
+    const name = n === 0 ? `${base}.md` : `${base}-restored${n === 1 ? '' : `-${n}`}.md`;
+    try {
+      await fs.copyFile(source, path.join(dir, name), fs.constants.COPYFILE_EXCL);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
+      throw err;
+    }
+    await fs.rm(source);
+    return name;
+  }
+  throw new Error('Could not find a free file name to restore this task under.');
+}
+
 /** Replace a file without ever leaving a half-written one behind (a sync tool may be watching). */
 export async function replaceFile(filePath: string, content: string): Promise<void> {
   const temp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${randomUUID().slice(0, 8)}.tmp`);

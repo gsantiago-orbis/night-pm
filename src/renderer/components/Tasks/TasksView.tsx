@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { DownloadSimple, FileText, Kanban, MagnifyingGlass, Plus, Tray, WarningCircle, X } from '@phosphor-icons/react';
+import { Archive, DownloadSimple, FileText, Kanban, MagnifyingGlass, Plus, Tray, WarningCircle, X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { UNASSIGNED, filterTasks, groupByAssignee, memberKey, parseIdentities, type Task, type TaskScope } from '../../../shared/tasks';
+import { ArchivedDialog } from './ArchivedDialog';
 import { ConflictDialog } from './ConflictDialog';
 import { ReportDialog } from './ReportDialog';
 import { ProposalsDialog } from './ProposalsDialog';
@@ -39,6 +40,7 @@ export function TasksView({ onClose }: TasksViewProps) {
   const [showProblems, setShowProblems] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [today] = useState(() => format(new Date(), 'yyyy-MM-dd'));
@@ -128,6 +130,9 @@ export function TasksView({ onClose }: TasksViewProps) {
           </Button>
           <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => setShowReport(true)}>
             <FileText size={14} /> Report
+          </Button>
+          <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" title="Tasks you deleted, with a way to restore them" disabled={noFolders} onClick={() => setShowArchived(true)}>
+            <Archive size={14} /> Archived
           </Button>
           {scopes.project && (
             <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" title="Copy this project's to-dos into tasks so agents can propose changes to them" onClick={() => void importTodos()}>
@@ -274,6 +279,7 @@ export function TasksView({ onClose }: TasksViewProps) {
           </DialogContent>
         </Dialog>
       )}
+      {showArchived && <ArchivedDialog onClose={() => setShowArchived(false)} onRestored={(title) => setNotice(`Restored “${title}” to the board.`)} />}
       {showConflicts && <ConflictDialog conflicts={conflicts} onClose={() => setShowConflicts(false)} />}
       {showReport && <ReportDialog tasks={tasks} canSave={scopes.project} onClose={() => setShowReport(false)} />}
       {showProposals && <ProposalsDialog proposals={proposals} onClose={() => setShowProposals(false)} />}

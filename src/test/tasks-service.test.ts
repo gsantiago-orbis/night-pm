@@ -274,6 +274,30 @@ describe('the user\'s own edits from the board', () => {
     }
     expect((await fs.readdir(path.join(path.dirname(dirs.project!), '.archive', 'tasks'))).sort()).toEqual(['same_deleted-2.md', 'same_deleted.md']);
   });
+  it('lists archived tasks and restores one under its original name', async () => {
+    const t = must(await svc.userSave(dirs, { scope: 'project', fields: { title: 'Back again', assignee: 'Ana' } })).task;
+    await svc.userDelete(dirs, { scope: 'project', id: t.id, confirmDelete: true });
+    const archived = await svc.listArchived(dirs);
+    expect(archived).toHaveLength(1);
+    expect(archived[0]).toMatchObject({ title: 'Back again', assignee: 'Ana', scope: 'project' });
+    const restored = await svc.restoreArchived(dirs, { scope: 'project', file: archived[0].file });
+    expect(restored).toMatchObject({ ok: true, file: t.file });
+    expect(await svc.listArchived(dirs)).toEqual([]);
+    expect((await svc.list(dirs)).tasks.map((x) => x.id)).toContain(t.id);
+  });
+  it('restores under a new name instead of overwriting a task that took its place', async () => {
+    await fs.writeFile(path.join(dirs.project!, 'same.md'), '---\nid: S1\ntitle: First\n---\n');
+    await svc.userDelete(dirs, { scope: 'project', id: 'S1', confirmDelete: true });
+    await fs.writeFile(path.join(dirs.project!, 'same.md'), '---\nid: S2\ntitle: Second\n---\n');
+    const [item] = await svc.listArchived(dirs);
+    expect(await svc.restoreArchived(dirs, { scope: 'project', file: item.file })).toMatchObject({ ok: true, file: 'same-restored.md' });
+    expect(await fs.readFile(path.join(dirs.project!, 'same.md'), 'utf-8')).toContain('Second');
+  });
+  it('refuses anything that is not an archived task file name', async () => {
+    for (const file of ['../x.md', 'a.md', '..\\evil_deleted.md', 'sub/x_deleted.md']) {
+      expect((await svc.restoreArchived(dirs, { scope: 'project', file })).ok).toBe(false);
+    }
+  });
   it('archived tasks no longer appear on the board', async () => {
     const t = must(await svc.userSave(dirs, { scope: 'project', fields: { title: 'Gone' } })).task;
     await svc.userDelete(dirs, { scope: 'project', id: t.id, confirmDelete: true });
