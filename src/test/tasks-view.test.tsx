@@ -223,6 +223,11 @@ describe('editing a task and its links', () => {
     const again = (await screen.findAllByText('Working'))[0].closest('[data-status]') as HTMLElement;
     expect(again.className).not.toMatch(/border-l-4/);
   });
+  it('reserves the priority dot slot so titles with and without a priority align', async () => {
+    setup({ tasks: [task({ title: 'Urgent', priority: 'high', assignee: 'Ana' }), task({ title: 'Plain', assignee: 'Ana' })] });
+    const rowOf = async (t: string) => (await screen.findByText(t)).parentElement as HTMLElement;
+    for (const t of ['Urgent', 'Plain']) expect((await rowOf(t)).firstElementChild?.className).toMatch(/\bw-2\b/);
+  });
   it('a card has a delete button on the board that asks first, then deletes with confirmation', async () => {
     setup();
     await screen.findByText('Orphan');

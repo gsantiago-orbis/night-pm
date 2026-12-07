@@ -75,7 +75,8 @@ export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, 
       )}
     >
       <div className={cn('flex items-start gap-2', onDelete && 'pr-6')}>
-        {task.priority && <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', PRIORITY_DOT[task.priority])} title={`${task.priority} priority`} />}
+        {/* The slot is always reserved, so every title starts at the same left edge whether or not it has a priority. */}
+        <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', task.priority && PRIORITY_DOT[task.priority])} title={task.priority ? `${task.priority} priority` : undefined} aria-hidden={task.priority ? undefined : true} />
         <span className={cn('line-clamp-3 min-w-0 break-words text-[13px] font-medium leading-snug text-foreground', task.status === 'done' && 'line-through')}>{task.title}</span>
       </div>
 
