@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
-import { TaskService, applyPatch, diffTasks, type ServiceDeps } from '../main/tasks/service';
+import { TaskService, applyPatch, commitMessage, diffTasks, type ServiceDeps } from '../main/tasks/service';
 import { parseTaskFile } from '../main/tasks/task-file';
 import type { TaskDirs } from '../main/tasks/task-store';
 import type { CommitOutcome } from '../shared/tasks';
@@ -12,12 +12,12 @@ afterAll(async () => { await Promise.all(roots.map((d) => fs.rm(d, { recursive: 
 
 let clock = new Date('2026-03-01T09:00:00.000Z');
 let trashed: string[] = [];
-let commits: Array<{ file: string; message: string }> = [];
+let commits: Array<{ file: string; message: string; body?: string }> = [];
 const commitResult: { value: CommitOutcome } = { value: { status: 'committed', sha: 'abc1234' } };
 
 const deps: ServiceDeps = {
   trash: async (p) => { trashed.push(p); await fs.rm(p); },
-  commit: async (file, message) => { commits.push({ file, message }); return commitResult.value; },
+  commit: async (file, message, body) => { commits.push({ file, message, body }); return commitResult.value; },
   now: () => clock,
 };
 
@@ -94,7 +94,7 @@ describe('applying', () => {
     expect(name).toMatch(/^write-the-spec-[0-9a-f]{8}\.md$/);
     const parsed = parseTaskFile(await fs.readFile(path.join(dirs.project!, name), 'utf-8'), name, 'project');
     expect(parsed.ok && parsed.task).toMatchObject({ title: 'Write the spec', assignee: 'ana', due: '2026-04-01', tags: ['q2'], links: [{ url: 'https://sp.test/doc' }], body: 'Details', created: '2026-03-01T09:00:00.000Z' });
-    expect(commits).toEqual([{ file: path.join(dirs.project!, name), message: 'tasks: add "Write the spec"' }]);
+    expect(commits).toEqual([{ file: path.join(dirs.project!, name), message: 'tasks: add "Write the spec"', body: expect.stringMatching(/Applied in FalconPM from a proposal by claude \(p-[0-9a-f]{8}\)\./) }]);
     expect(svc.listProposals()).toEqual([]);
   });
   it('update: changes only what was proposed and keeps unknown keys and notes', async () => {
@@ -107,7 +107,8 @@ describe('applying', () => {
     expect(text).toContain('estimate: 3h');
     expect(text).toContain('Keep these notes');
     expect(text).toContain('updated: 2026-03-01T10:00:00.000Z');
-    expect(commits[0].message).toBe('tasks: update "One" (status: todo → done)');
+    expect(commits[0].message).toBe('tasks: update "One"');
+    expect(commits[0].body).toContain('Status: todo → done');
   });
   it('still succeeds when git is unavailable, and says so', async () => {
     commitResult.value = { status: 'skipped', reason: 'The task folder is not inside a git repository.' };
@@ -182,7 +183,7 @@ describe('deleting needs explicit confirmation', () => {
     expect(result.ok).toBe(true);
     expect(trashed).toEqual([file]);
     expect(await files(dirs.project!)).toEqual([]);
-    expect(commits).toEqual([{ file, message: 'tasks: delete "One"' }]);
+    expect(commits).toEqual([{ file, message: 'tasks: delete "One"', body: expect.stringContaining('proposal by c') }]);
   });
 });
 
@@ -259,6 +260,21 @@ describe('the user\'s own edits from the board', () => {
     expect((await svc.userDelete(dirs, { scope: 'project', id: t.id, confirmDelete: true, expectedHash: t.hash })).ok).toBe(true);
     expect(trashed).toHaveLength(1);
     expect(await files(dirs.project!)).toEqual([]);
+  });
+});
+
+describe('commitMessage', () => {
+  const base = { id: 'p-1', kind: 'update' as const, scope: 'project' as const, taskId: 'A', file: 'a.md', summary: '', createdAt: '', expiresAt: '', proposedBy: 'claude' };
+  it('keeps the subject short and puts the detail in the body, even for long values', () => {
+    const { subject, body } = commitMessage({ ...base, title: 'Plan', changes: [
+      { field: 'Status', from: 'todo', to: 'doing' }, { field: 'Links', from: '', to: `Budget <https://contoso.sharepoint.com/${'x'.repeat(300)}>` }, { field: 'Notes', from: 'a', to: 'b' }, { field: 'Assignee', from: 'a\nb', to: '' },
+    ] });
+    expect(subject).toBe('tasks: update "Plan"');
+    expect(body.split('\n')).toEqual(['Status: todo → doing', expect.stringMatching(/^Links: \(none\) → Budget <https:\/\/contoso.*…$/), 'Notes: edited', 'Assignee: a ⏎ b → (none)', '', 'Applied in FalconPM from a proposal by claude (p-1).']);
+    expect(body.split('\n')[1].length).toBeLessThan(150);
+  });
+  it('has no field list for create and delete', () => {
+    expect(commitMessage({ ...base, kind: 'create', title: 'T', changes: [{ field: 'Title', from: '', to: 'T' }] }).body).toBe('Applied in FalconPM from a proposal by claude (p-1).');
   });
 });
 

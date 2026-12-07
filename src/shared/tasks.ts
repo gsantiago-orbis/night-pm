@@ -109,22 +109,34 @@ export interface MemberColumn {
   tasks: Task[];
 }
 
+/** The spelling to show for one person: the most common one, then one that starts with a capital, then alphabetical. */
+function pickSpelling(counts: Map<string, number>): string {
+  return [...counts.entries()].sort(([a, na], [b, nb]) => {
+    const cap = (x: string) => (/^\p{Lu}/u.test(x) ? 1 : 0);
+    return nb - na || cap(b) - cap(a) || a.localeCompare(b);
+  })[0][0];
+}
+
 /**
  * Tasks per team member, alphabetical with Unassigned last. Members with no
  * matching task are left out, so the board only shows people who have work.
+ * `Ana`, `ana` and ` Ana ` are one person, shown under their most common spelling.
  */
 export function groupByAssignee(tasks: Task[], opts: { includeDone?: boolean } = {}): MemberColumn[] {
-  const columns = new Map<string, MemberColumn>();
+  const people = new Map<string, { spellings: Map<string, number>; tasks: Task[] }>();
   for (const task of tasks) {
     if (!opts.includeDone && task.status === 'done') continue;
     const key = memberKey(task.assignee);
-    const column = columns.get(key) ?? { assignee: key ? task.assignee.trim() : UNASSIGNED, tasks: [] };
-    column.tasks.push(task);
-    columns.set(key, column);
+    const person = people.get(key) ?? { spellings: new Map<string, number>(), tasks: [] };
+    const spelling = task.assignee.trim();
+    person.spellings.set(spelling, (person.spellings.get(spelling) ?? 0) + 1);
+    person.tasks.push(task);
+    people.set(key, person);
   }
-  return [...columns.entries()]
-    .sort(([ka, a], [kb, b]) => (ka === '' ? 1 : kb === '' ? -1 : a.assignee.localeCompare(b.assignee, undefined, { sensitivity: 'base' })))
-    .map(([, column]) => ({ ...column, tasks: column.tasks.sort(compareTasks) }));
+  return [...people.entries()]
+    .map(([key, person]) => ({ key, assignee: key ? pickSpelling(person.spellings) : UNASSIGNED, tasks: person.tasks.sort(compareTasks) }))
+    .sort((a, b) => (a.key === '' ? 1 : b.key === '' ? -1 : a.assignee.localeCompare(b.assignee, undefined, { sensitivity: 'base' })))
+    .map(({ assignee, tasks: columnTasks }) => ({ assignee, tasks: columnTasks }));
 }
 
 export function groupByStatus(tasks: Task[]): Record<TaskStatus, Task[]> {

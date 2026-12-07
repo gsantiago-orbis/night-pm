@@ -14,6 +14,14 @@ describe('groupByAssignee', () => {
   it('puts each person in one column (case and spacing ignored), alphabetical, Unassigned last', () => {
     expect(groupByAssignee(tasks).map((c) => [c.assignee, c.tasks.map((t) => t.title)])).toEqual([['Ana', ['a2', 'a1']], ['bo', ['b1']], [UNASSIGNED, ['u1']]]);
   });
+  it('shows the most common spelling, whatever order the files are read in', () => {
+    const mixed = [task({ title: 'x1', assignee: 'ana' }), task({ title: 'x2', assignee: 'Ana' }), task({ title: 'x3', assignee: 'Ana' }), task({ title: 'x4', assignee: 'ANA' })];
+    expect(groupByAssignee(mixed).map((c) => c.assignee)).toEqual(['Ana']);
+    expect(groupByAssignee([...mixed].reverse()).map((c) => c.assignee)).toEqual(['Ana']);
+  });
+  it('on a tie prefers the capitalised spelling', () => {
+    expect(groupByAssignee([task({ title: 'y1', assignee: 'bo' }), task({ title: 'y2', assignee: 'Bo' })]).map((c) => c.assignee)).toEqual(['Bo']);
+  });
   it('leaves out people who only have finished work, unless asked', () => {
     expect(groupByAssignee(tasks).some((c) => c.assignee === 'Cy')).toBe(false);
     expect(groupByAssignee(tasks, { includeDone: true }).map((c) => c.assignee)).toEqual(['Ana', 'bo', 'Cy', UNASSIGNED]);

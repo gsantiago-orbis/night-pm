@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { commitFile, commitSubject } from '../main/tasks/git-commit';
+import { commitFile, commitSubject, tidyGitError } from '../main/tasks/git-commit';
 
 const roots: string[] = [];
 const saved = { ...process.env };
@@ -100,6 +100,50 @@ describe('commitFile', () => {
     await fs.writeFile(f, 'x');
     await commitFile(f, 'm');
     expect(git(d, 'remote')).toBe('');
+  });
+});
+
+describe('when git has no identity', () => {
+  it('applies fine, and the failure says what to do instead of dumping git output', async () => {
+    const d = await repo();
+    const f = path.join(d, 'tasks', 'a.md');
+    await fs.writeFile(f, 'x');
+    const keep = { ...process.env };
+    for (const k of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL']) delete process.env[k];
+    Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'user.useConfigOnly', GIT_CONFIG_VALUE_0: 'true' });
+    try {
+      const out = await commitFile(f, 'tasks: add "A"');
+      expect(out.status).toBe('failed');
+      expect(out.status === 'failed' && out.error).toMatch(/does not know who you are.*git config --global user\.name/);
+      expect(git(d, 'log', '--oneline').split('\n')).toHaveLength(1); // nothing was committed
+      expect(await fs.readFile(f, 'utf-8')).toBe('x'); // the file itself is untouched
+    } finally {
+      process.env = keep;
+    }
+  });
+});
+
+describe('tidyGitError', () => {
+  it('recognises the identity messages git prints', () => {
+    for (const text of ['Author identity unknown\n*** Please tell me who you are.', "fatal: unable to auto-detect email address (got 'a@b.(none)')", 'fatal: no name was given and auto-detection is disabled']) {
+      expect(tidyGitError(text, 'x')).toMatch(/does not know who you are/);
+    }
+  });
+  it('flattens other messages, drops the *** lines, bounds the length and has a fallback', () => {
+    expect(tidyGitError('fatal: a\n*** noise\nfatal: b', 'x')).toBe('fatal: a fatal: b');
+    expect(tidyGitError('y'.repeat(500), 'x').length).toBe(301);
+    expect(tidyGitError('  \n ', 'fallback text')).toBe('fallback text');
+  });
+});
+
+describe('commit body', () => {
+  it('is recorded under the subject, with its line breaks', async () => {
+    const d = await repo();
+    const f = path.join(d, 'tasks', 'a.md');
+    await fs.writeFile(f, 'x');
+    await commitFile(f, 'tasks: update "A"', 'Status: todo → doing\n\nApplied in FalconPM.');
+    expect(git(d, 'log', '-1', '--format=%s')).toBe('tasks: update "A"');
+    expect(git(d, 'log', '-1', '--format=%b')).toBe('Status: todo → doing\n\nApplied in FalconPM.');
   });
 });
 

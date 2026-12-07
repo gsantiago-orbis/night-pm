@@ -41,8 +41,8 @@ const BODY_PREVIEW = 4000;
 export interface ServiceDeps {
   /** Move a file to the Trash so a deletion can be undone. */
   trash: (filePath: string) => Promise<void>;
-  /** Commit one file; never throws. */
-  commit: (filePath: string, message: string) => Promise<CommitOutcome>;
+  /** Commit one file with a short subject and an optional body; never throws. */
+  commit: (filePath: string, subject: string, body?: string) => Promise<CommitOutcome>;
   now: () => Date;
 }
 
@@ -285,7 +285,8 @@ export class TaskService {
 
     this.pending.delete(proposalId);
     this.changed();
-    const commit = await this.deps.commit(target, commitMessage(proposal));
+    const message = commitMessage(proposal);
+    const commit = await this.deps.commit(target, message.subject, message.body);
     return { ok: true, taskId: proposal.taskId ?? undefined, commit };
   }
 
@@ -398,8 +399,17 @@ export function applyPatch(task: Task, patch: TaskPatch, updated: string): Task 
   return next;
 }
 
-function commitMessage(p: Proposal): string {
+const oneLine = (value: string) => {
+  const flat = text(value).replace(/\s*\n\s*/g, ' ⏎ ');
+  return flat.length > 120 ? `${flat.slice(0, 120)}…` : flat;
+};
+
+/** A short subject for `git log --oneline`, and the field-by-field detail in the body. */
+export function commitMessage(p: Proposal): { subject: string; body: string } {
   const verb = p.kind === 'create' ? 'add' : p.kind === 'update' ? 'update' : 'delete';
-  const detail = p.kind === 'update' ? ` (${p.changes.filter((c) => c.field !== 'Notes').map((c) => `${c.field.toLowerCase()}: ${text(c.from)} → ${text(c.to)}`).join('; ') || 'notes'})` : '';
-  return `tasks: ${verb} "${p.title}"${detail}`;
+  const lines = p.kind === 'update'
+    ? p.changes.map((c) => (c.field === 'Notes' ? 'Notes: edited' : `${c.field}: ${oneLine(c.from)} → ${oneLine(c.to)}`))
+    : [];
+  const origin = `Applied in FalconPM from a proposal by ${p.proposedBy} (${p.id}).`;
+  return { subject: `tasks: ${verb} "${p.title}"`, body: [...lines, ...(lines.length ? [''] : []), origin].join('\n') };
 }
