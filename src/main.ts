@@ -252,7 +252,15 @@ let tray: Tray | null = null;
 /** Start-at-login and the tray icon follow the "Keep running in the background" setting. */
 function applyBackgroundSetting() {
   const on = getSetting('runInBackground');
-  if (app.isPackaged) app.setLoginItemSettings(loginItemOptions(on));
+  // Only touch the login item when there is something to change: asking to switch off an item that was never
+  // registered fails on builds that are not code-signed, and logs an error at every start.
+  if (app.isPackaged && (on || app.getLoginItemSettings().openAtLogin)) {
+    try {
+      app.setLoginItemSettings(loginItemOptions(on));
+    } catch (err) {
+      console.error('[background] Could not change the login item:', err);
+    }
+  }
   if (on && process.platform !== 'darwin' && !tray) {
     const icon = getAppIcon();
     if (!icon) return;

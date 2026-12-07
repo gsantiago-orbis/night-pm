@@ -110,6 +110,25 @@ export async function writeNewFile(filePath: string, content: string): Promise<v
   await fs.writeFile(filePath, content, { encoding: 'utf-8', flag: 'wx' });
 }
 
+const TRANSIENT = new Set(['EBUSY', 'EPERM', 'EACCES']);
+
+/**
+ * Run a file operation, trying again briefly when the file is momentarily locked. On Windows a sync client
+ * (OneDrive, SharePoint) or an antivirus scan holds files open for a moment, which makes renames and removals
+ * fail with EBUSY or EPERM even though a second attempt a moment later works.
+ */
+export async function withRetry<T>(op: () => Promise<T>, attempts = 4, delayMs = 60): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await op();
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? '';
+      if (i >= attempts || !TRANSIENT.has(code)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, delayMs * i));
+    }
+  }
+}
+
 /** `<project>/.archive/tasks` (or `.archive/tasks` inside the shared team folder). */
 export function archiveDirFor(dir: string, scope: TaskScope): string {
   return path.join(scope === 'team' ? dir : path.dirname(dir), '.archive', 'tasks');
@@ -133,7 +152,7 @@ export async function archiveTaskFile(dir: string, scope: TaskScope, file: strin
       if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
       throw err;
     }
-    await fs.rm(source);
+    await withRetry(() => fs.rm(source));
     return dest;
   }
   throw new Error('Too many archived copies of this task already exist.');
@@ -198,7 +217,7 @@ export async function restoreArchivedTask(dir: string, scope: TaskScope, archive
       if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
       throw err;
     }
-    await fs.rm(source);
+    await withRetry(() => fs.rm(source));
     return name;
   }
   throw new Error('Could not find a free file name to restore this task under.');
@@ -209,7 +228,7 @@ export async function replaceFile(filePath: string, content: string): Promise<vo
   const temp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${randomUUID().slice(0, 8)}.tmp`);
   try {
     await fs.writeFile(temp, content, 'utf-8');
-    await fs.rename(temp, filePath);
+    await withRetry(() => fs.rename(temp, filePath));
   } catch (err) {
     await fs.rm(temp, { force: true });
     throw err;
