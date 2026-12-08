@@ -9,6 +9,8 @@ import { ProjectInfoView } from '../ProjectInfo/ProjectInfoView';
 import { IdeasView } from '../Ideas/IdeasView';
 import { SecretsView } from '../Secrets/SecretsView';
 import { StandupView } from '../Standups/StandupView';
+import { TasksConfigView } from '../Tasks/TasksConfigView';
+import { TASKS_CONFIG_FILE } from '../../../shared/tasks';
 import { BRAND } from '../../../brand';
 
 function getViewType(filePath: string): string {
@@ -20,6 +22,7 @@ function getViewType(filePath: string): string {
   if (name === 'ideas.json') return 'ideas';
   if (name === 'secrets.json') return 'secrets';
   if (name === 'standup.json') return 'standup';
+  if (name === TASKS_CONFIG_FILE) return 'tasks-config';
   if (name === BRAND.projectFile) return 'project-info';
   if (name.endsWith('.md')) return 'markdown';
   return 'plain';
@@ -45,6 +48,8 @@ export function ContentArea() {
       return <ContactsView file={activeFile} />;
     case 'thoughts':
       return <ThoughtsListView file={activeFile} />;
+    case 'tasks-config':
+      return <TasksConfigView key={activeFile.path} file={activeFile} />;
     case 'project-info':
       return <ProjectInfoView file={activeFile} />;
     case 'ideas':

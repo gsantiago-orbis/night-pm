@@ -3,7 +3,7 @@ import {
   Package, BracketsCurly, ChartBar, Cube, Database, Envelope, File, FileC, FileCode, FileCpp, FileCsv, FileCSharp, FileCss,
   FileDashed, FileDoc, FileHtml, FileImage, FileJs, FileJsx, FileLock, FileMd, FilePdf, FilePpt, FilePy, FileRs, FileSql, FileSvg,
   FileText, FileTs, FileTsx, FileTxt, FileVideo, FileVue, FileXls, FileZip, FileAudio, Gear, GitBranch, HardDrive, Key, Notebook,
-  NotePencil, Scales, Terminal, TextAa, Wrench, CalendarBlank, CheckSquare, Users, Brain, Lightbulb, Lock, Megaphone, ProjectorScreenChart,
+  NotePencil, Scales, Terminal, TextAa, Wrench, CalendarBlank, CheckSquare, Users, Brain, Lightbulb, Lock, Megaphone, ProjectorScreenChart, Kanban,
 } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 import { extensionOf, fileKind, type FileKind } from '../../lib/file-types';
@@ -73,6 +73,7 @@ const SPECIAL: Record<string, Look> = {
   'ideas.json': { Icon: Lightbulb, tone: 'text-tone-yellow' },
   'secrets.json': { Icon: Lock, tone: MUTED },
   'standup.json': { Icon: Megaphone, tone: 'text-tone-accent2' },
+  'tasksConfig.json': { Icon: Kanban, tone: 'text-primary' },
   [BRAND.projectFile]: { Icon: ProjectorScreenChart, tone: 'text-primary' },
 };
 
