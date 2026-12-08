@@ -48,7 +48,7 @@ describe('isProjectDirectory', () => {
 
 describe('project_set_active guard', () => {
   function ctxWith(spy: (p: string) => void) {
-    return createMcpContext({ projectPath: null, scanRoot: root, setActiveProject: spy, scanProjectTree });
+    return createMcpContext({ projectPath: null, scanRoots: [root], setActiveProject: spy, scanProjectTree });
   }
 
   it('accepts a project folder', async () => {

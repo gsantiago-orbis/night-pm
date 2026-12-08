@@ -6,20 +6,22 @@ interface AppState {
   /** Set when a notification asked for the proposals list; the Tasks view opens it and clears this. */
   proposalsRequested: boolean;
   requestProposals: (requested: boolean) => void;
-  rootPath: string | null;
+  /** The folders scanned for projects, in sidebar order. Each is a root; there can be several. */
+  rootPaths: string[];
   selectedProjectPath: string | null;
   projectPaths: string[];
   openFiles: OpenFile[];
   activeFilePath: string | null;
   /** Pinned tabs sit first, keep their place, and survive every bulk close. */
   pinnedPaths: string[];
-  fileTree: DirEntry[];
+  /** The top-level entries of each root, by root path. */
+  fileTrees: Record<string, DirEntry[]>;
   sidebarWidth: number;
 
-  setRootPath: (path: string | null) => void;
+  setRootPaths: (paths: string[]) => void;
   setSelectedProject: (path: string | null) => void;
   setProjectPaths: (paths: string[]) => void;
-  setFileTree: (tree: DirEntry[]) => void;
+  setFileTree: (root: string, tree: DirEntry[]) => void;
   openFile: (file: OpenFile) => void;
   closeFile: (path: string) => void;
   closeAllFiles: () => void;
@@ -65,19 +67,24 @@ function closeWhere(
 export const useAppStore = create<AppState>((set, get) => ({
   proposalsRequested: false,
   requestProposals: (requested) => set({ proposalsRequested: requested }),
-  rootPath: null,
+  rootPaths: [],
   selectedProjectPath: null,
   projectPaths: [],
   openFiles: [],
   activeFilePath: null,
   pinnedPaths: [],
-  fileTree: [],
+  fileTrees: {},
   sidebarWidth: 260,
 
-  setRootPath: (path) => set({ rootPath: path }),
+  // A root that is no longer listed loses its tree, so a removed folder leaves nothing behind.
+  setRootPaths: (paths) =>
+    set((state) => ({
+      rootPaths: paths,
+      fileTrees: Object.fromEntries(Object.entries(state.fileTrees).filter(([root]) => paths.includes(root))),
+    })),
   setSelectedProject: (path) => set({ selectedProjectPath: path }),
   setProjectPaths: (paths) => set({ projectPaths: paths }),
-  setFileTree: (tree) => set({ fileTree: tree }),
+  setFileTree: (root, tree) => set((state) => ({ fileTrees: { ...state.fileTrees, [root]: tree } })),
 
   openFile: (file) =>
     set((state) => {

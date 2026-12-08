@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { STATUS_LABELS, TASK_PRIORITIES, TASK_REPEATS, TASK_STATUSES, relationProblem, type Task, type TaskPriority, type TaskRepeat, type TaskScope, type TaskStatus } from '../../../shared/tasks';
+import { DEFAULT_STATUSES, TASK_PRIORITIES, TASK_REPEATS, relationProblem, type StatusDef, type Task, type TaskPriority, type TaskRepeat, type TaskScope, type TaskStatus } from '../../../shared/tasks';
 import { LinksField, useLinksDraft } from './LinksField';
 
 export interface NewTaskDefaults {
@@ -20,6 +20,7 @@ interface TaskEditorProps {
   task?: Task;
   defaults?: NewTaskDefaults;
   members: string[];
+  statuses?: readonly StatusDef[];
   /** Every task, for choosing a parent or dependencies. */
   allTasks?: Task[];
   /** The user's own name, recorded on comments they add. */
@@ -37,7 +38,7 @@ function parseTags(text: string): string[] {
   return [...new Set(text.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean))];
 }
 
-export function TaskEditor({ task, defaults, members, allTasks = [], myName = '', scopes, onClose }: TaskEditorProps) {
+export function TaskEditor({ task, defaults, members, statuses = DEFAULT_STATUSES, allTasks = [], myName = '', scopes, onClose }: TaskEditorProps) {
   const [title, setTitle] = useState(task?.title ?? '');
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? defaults?.status ?? 'todo');
   const [assignee, setAssignee] = useState(task?.assignee ?? defaults?.assignee ?? '');
@@ -161,7 +162,7 @@ export function TaskEditor({ task, defaults, members, allTasks = [], myName = ''
                   <Label>Status</Label>
                   <Select value={status} onValueChange={(v) => setStatus(v as TaskStatus)}>
                     <SelectTrigger aria-label="Status" className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>{TASK_STATUSES.map((s) => <SelectItem key={s} value={s}>{STATUS_LABELS[s]}</SelectItem>)}</SelectContent>
+                    <SelectContent>{statuses.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-1.5">

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useAppStore } from '../../store';
 import { cn } from '@/lib/utils';
 import { copyText } from '../../lib/clipboard';
-import { relativePath } from '../../lib/paths';
+import { relativeToRoots } from '../../../shared/roots';
 import { revealLabel } from '../../lib/platform';
 
 
@@ -21,7 +21,7 @@ export function TabBar() {
   const closeSavedFiles = useAppStore((s) => s.closeSavedFiles);
   const togglePin = useAppStore((s) => s.togglePin);
   const pinnedPaths = useAppStore((s) => s.pinnedPaths);
-  const rootPath = useAppStore((s) => s.rootPath);
+  const rootPaths = useAppStore((s) => s.rootPaths);
 
   return (
     <div role="tablist" className="flex bg-sidebar border-b border-border overflow-x-auto">
@@ -125,7 +125,7 @@ export function TabBar() {
                 <ContextMenuItem onSelect={() => void copyText(file.path)}>
                   Copy Path
                 </ContextMenuItem>
-                <ContextMenuItem onSelect={() => void copyText(relativePath(rootPath, file.path))}>
+                <ContextMenuItem onSelect={() => void copyText(relativeToRoots(rootPaths, file.path))}>
                   Copy Relative Path
                 </ContextMenuItem>
                 <ContextMenuItem onSelect={() => void window.appAPI.shell.showItemInFolder(file.path)}>

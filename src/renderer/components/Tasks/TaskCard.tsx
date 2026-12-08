@@ -1,33 +1,15 @@
 import { ArrowsClockwise, Bell, CalendarBlank, Hourglass, Link as LinkIcon, ListChecks, Trash, WarningCircle } from '@phosphor-icons/react';
 import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { STATUS_LABELS, initials, isOverdue, type Task } from '../../../shared/tasks';
+import { DEFAULT_STATUSES, initials, isOverdue, type StatusDef, type Task } from '../../../shared/tasks';
+import { statusBadge, statusDef, statusDot, statusEdge } from './status-style';
 
 const PRIORITY_DOT: Record<string, string> = { high: 'bg-tone-red', medium: 'bg-tone-yellow', low: 'bg-tone-accent2' };
-const STATUS_TONE: Record<Task['status'], string> = {
-  todo: 'bg-secondary text-muted-foreground',
-  doing: 'bg-primary/15 text-primary',
-  blocked: 'bg-tone-red/15 text-tone-red',
-  done: 'bg-tone-green/15 text-tone-green',
-};
-
-/** Left edge colour and dot, so a card's status reads at a glance in the by-member view. */
-const STATUS_EDGE: Record<Task['status'], string> = {
-  todo: 'border-l-muted-foreground/40',
-  doing: 'border-l-primary',
-  blocked: 'border-l-tone-red',
-  done: 'border-l-tone-green',
-};
-const STATUS_DOT: Record<Task['status'], string> = {
-  todo: 'bg-muted-foreground/50',
-  doing: 'bg-primary',
-  blocked: 'bg-tone-red',
-  done: 'bg-tone-green',
-};
-
 interface TaskCardProps {
   task: Task;
   today: string;
+  /** Board statuses, for the label and colour. Defaults to the built-in four. */
+  statuses?: readonly StatusDef[];
   /** Which secondary detail to show: who the task is for, or which status it is in. */
   show: 'assignee' | 'status';
   /** Subtasks finished / total, when this task has any. */
@@ -50,8 +32,12 @@ function dueLabel(due: string): string {
   }
 }
 
-export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, onDelete, onDragStart, onDropOn }: TaskCardProps) {
+export function TaskCard({ task, today, statuses = DEFAULT_STATUSES, show, progress, waitingFor = 0, onOpen, onDelete, onDragStart, onDropOn }: TaskCardProps) {
   const overdue = isOverdue(task, today);
+  const def = statusDef(statuses, task.status);
+  const edge = statusEdge(def);
+  const badge = statusBadge(def);
+  const dot = statusDot(def, true);
   return (
     <div className="group relative">
     <button
@@ -66,9 +52,10 @@ export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, 
       onDrop={(e) => { if (onDropOn) { e.preventDefault(); e.stopPropagation(); onDropOn(task); } }}
       onClick={() => onOpen(task)}
       data-status={task.status}
+      style={show === 'status' ? edge.style : undefined}
       className={cn(
         'w-full cursor-grab rounded-lg border border-border bg-card p-2.5',
-        show === 'status' && ['border-l-4', STATUS_EDGE[task.status]],
+        show === 'status' && ['border-l-4', edge.className],
         'text-left shadow-sm transition-colors active:cursor-grabbing',
         'hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-ring',
         task.status === 'done' && 'opacity-60',
@@ -133,9 +120,9 @@ export function TaskCard({ task, today, show, progress, waitingFor = 0, onOpen, 
             <span className="text-[11px] italic text-muted-foreground/70">Unassigned</span>
           )
         ) : (
-          <span className={cn('inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] font-semibold', STATUS_TONE[task.status])}>
-            <span className={cn('h-1.5 w-1.5 rounded-full', STATUS_DOT[task.status])} aria-hidden="true" />
-            {STATUS_LABELS[task.status]}
+          <span className={cn('inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] font-semibold', badge.className)} style={badge.style}>
+            <span className={cn('h-1.5 w-1.5 rounded-full', dot.className)} style={dot.style} aria-hidden="true" />
+            {def.label}
           </span>
         )}
       </div>

@@ -10,6 +10,7 @@ import * as path from 'node:path';
 import { z } from 'zod';
 import { readJsonFile, readTextFile, writeJsonFile } from './file-io';
 import { BRAND } from '../brand';
+import { scanRootsMerged } from '../shared/roots';
 import { isProjectDirectory } from './utils';
 import { resolveTaskDirs, taskService } from './tasks';
 import { buildStandupSections } from '../shared/standup';
@@ -39,7 +40,8 @@ export type McpContext = {
   /** Active project path, or null if none selected. Tools that need project files are wrapped with requireProject() in the registry. */
   projectPath: string | null;
   paths: ProjectPaths;
-  scanRoot: string;
+  /** Every root folder scanned for projects. */
+  scanRoots: string[];
   setActiveProject?: (projectPath: string) => void;
   scanProjectTree: (dir: string) => Promise<Record<string, unknown>[]>;
   /** Where task files live for this call: `<project>/tasks` and the shared team folder. */
@@ -50,7 +52,7 @@ export type McpContext = {
 
 export type CreateMcpContextOptions = {
   projectPath: string | null;
-  scanRoot: string;
+  scanRoots: string[];
   setActiveProject?: (projectPath: string) => void;
   scanProjectTree: (dir: string) => Promise<Record<string, unknown>[]>;
   teamTasksDir?: string | null;
@@ -59,12 +61,12 @@ export type CreateMcpContextOptions = {
 
 /** Single place to build McpContext. Used by both mcp-http (per request) and mcp-tools (per server). */
 export function createMcpContext(opts: CreateMcpContextOptions): McpContext {
-  const { projectPath, scanRoot, setActiveProject, scanProjectTree, teamTasksDir, clientName } = opts;
+  const { projectPath, scanRoots, setActiveProject, scanProjectTree, teamTasksDir, clientName } = opts;
   const pp = projectPath?.trim() ?? null;
   return {
     projectPath: pp,
     paths: createProjectPaths(pp ?? '.'),
-    scanRoot: scanRoot ?? '',
+    scanRoots: scanRoots ?? [],
     setActiveProject,
     scanProjectTree,
     taskDirs: resolveTaskDirs(pp, teamTasksDir),
@@ -219,7 +221,7 @@ export function cleanTodoLinks(links: TodoLink[] | undefined): { links?: TodoLin
 
 const NOT_APPLIED_TODO = 'Nothing has been changed yet: the user must review and apply it in FalconPM (Tasks → Proposals).';
 const TODO_TO_TASK = { created: 'todo', blocked: 'blocked', done: 'done' } as const;
-const TASK_TO_TODO = { todo: 'created', doing: 'created', blocked: 'blocked', done: 'done' } as const;
+const TASK_TO_TODO: Record<string, 'created' | 'blocked' | 'done'> = { todo: 'created', doing: 'created', blocked: 'blocked', done: 'done' };
 const NOT_IMPORTED = 'No task with this id. If it is an older to-do, ask the user to open Tasks and choose "Import to-dos" first.';
 
 /**
@@ -240,7 +242,7 @@ export async function todoListTasks(
   let todos: Array<Record<string, unknown>> = [
     ...tasks.filter((t) => t.scope === 'project').map((t) => ({
       id: t.id, title: t.title, description: t.body, dueDate: t.due, createdOn: t.created, updatedOn: t.updated,
-      status: TASK_TO_TODO[t.status], taskStatus: t.status, ...(t.links.length ? { links: t.links } : {}), imported: true,
+      status: TASK_TO_TODO[t.status] ?? 'created', taskStatus: t.status, ...(t.links.length ? { links: t.links } : {}), imported: true,
     })),
     ...legacy.map((t) => ({ ...t, imported: false })),
   ];
@@ -651,8 +653,8 @@ export async function standupDelete(
 // ─── Project discovery handlers ───────────────────────────────────────────
 
 export async function projectList(ctx: McpContext): Promise<ToolResult> {
-  if (!ctx.scanRoot.trim()) return err('No root path configured');
-  const tree = await ctx.scanProjectTree(ctx.scanRoot);
+  if (ctx.scanRoots.length === 0) return err('No root path configured');
+  const tree = await scanRootsMerged(ctx.scanRoots, ctx.scanProjectTree);
   return ok(JSON.stringify(tree, null, 2));
 }
 

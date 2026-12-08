@@ -112,7 +112,7 @@ This means the AI always knows which project it's working on and what role the u
 
 ### Nested Project Discovery
 
-Projects can be nested arbitrarily (e.g., "Company" containing "Product A" and "Product B"). The `project_list` MCP tool recursively scans from the root directory and returns a tree structure of all projects. Non-project folders are traversed but not included as nodes.
+Projects can be nested arbitrarily (e.g., "Company" containing "Product A" and "Product B"). There can be several roots (`rootPaths` in the settings, in sidebar order). The `project_list` MCP tool recursively scans every root and returns one list of all projects, each top-level project tagged with its `root`. A root that cannot be read, such as a synced library that is offline, contributes nothing and does not hide the others. A settings file from before multiple roots has only `lastProjectPath`, which becomes the single root the first time it is read. Non-project folders are traversed but not included as nodes.
 
 ## Provider System
 
@@ -201,7 +201,7 @@ Events can have a `recurrence` field with `frequency` (daily/weekly/monthly/year
 
 ### All-Calendars View
 
-Accessible from the sidebar calendar icon. Scans all project directories under `rootPath` for `calendar.json` files, merges events, and prefixes titles with the project name.
+Accessible from the sidebar calendar icon. Scans all project directories under every root in `rootPaths` for `calendar.json` files, merges events, and prefixes titles with the project name.
 
 ## Document Editor AI Chat
 
@@ -217,13 +217,13 @@ Right-clicking a folder shows a context menu with **New Doc**, **New File**, **N
 
 ### Active Project Selection
 
-Only a folder that contains the project identity file (`project.fpm`) can become the active project. Double-clicking a project folder, or choosing **Set as Active Project** from its context menu (the menu entry is disabled for plain folders), calls `app:setActiveProject`. Double-clicking a plain folder only expands or collapses it. The root folder shown in the sidebar header can be selected by double-clicking it when it is itself a project.
+Only a folder that contains the project identity file (`project.fpm`) can become the active project. Double-clicking a project folder, or choosing **Set as Active Project** from its context menu (the menu entry is disabled for plain folders), calls `app:setActiveProject`. Double-clicking a plain folder only expands or collapses it. Each root's heading in the sidebar can be selected by double-clicking it when that root is itself a project.
 
 The check lives in the main process (`isProjectDirectory` in `src/main/utils.ts`) so it cannot be bypassed: `app:setActiveProject` resolves `false` for non-projects, the `project_set_active` MCP tool returns an error, the `projectPath` argument of `ai:thought` is ignored unless it is a project, and a persisted selection that is no longer a project is dropped at startup.
 
 ### Auto-Refresh
 
-The sidebar registers a recursive directory watcher on the root path via `fs.watch(dirPath, { recursive: true })`. When files are created, deleted, or renamed, the watcher fires a debounced (500ms) `fs:dirChanged` event. The sidebar listens for this event and refreshes the file tree automatically.
+The sidebar registers a recursive directory watcher on each root path via `fs.watch(dirPath, { recursive: true })`. When files are created, deleted, or renamed, the watcher fires a debounced (500ms) `fs:dirChanged` event. The event names the folder that changed, so the sidebar re-reads only that root's tree.
 
 Each expanded `FileTreeItem` wraps the parent's `onRefresh` callback so that it re-reads its own children before propagating the refresh upward. This ensures renames, deletions, and creations inside nested folders are immediately reflected without collapsing the tree.
 
@@ -255,7 +255,7 @@ All AI channels use the `ai:` prefix. Filesystem uses `fs:`. Settings use `setti
 
 FalconPM exposes its features as MCP tools in two ways:
 
-1. **In-process** (Claude only): `src/main/mcp-tools.ts` uses `createSdkMcpServer()` from the Claude Agent SDK to create an in-process MCP server that gets passed directly to `query()`. The server accepts `projectPath`, optional `rootPath` (for project scanning), and optional `setActiveProject` callback.
+1. **In-process** (Claude only): `src/main/mcp-tools.ts` uses `createSdkMcpServer()` from the Claude Agent SDK to create an in-process MCP server that gets passed directly to `query()`. The server accepts `projectPath`, optional `rootPaths` (for project scanning), and optional `setActiveProject` callback.
 
 2. **HTTP/SSE server**: `src/main/mcp-http.ts` starts an HTTP server on localhost (default port 7877) when the app launches. It uses the standard `@modelcontextprotocol/sdk` SSE transport, so any MCP-compatible app (Claude Desktop, Cursor, Windsurf, Gemini CLI, etc.) can connect via the SSE endpoint. The server dynamically resolves the current active project path, so tool calls always operate on the project selected in FalconPM. Connection configs are available in **Settings > MCP Server**.
 

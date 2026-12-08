@@ -1,5 +1,6 @@
 import type { Thought } from '../../types';
 import { BRAND } from '../../../brand';
+import { rootsFromKey } from '../../../shared/roots';
 
 export interface DisplayThought extends Thought {
   _color?: string;
@@ -27,9 +28,10 @@ function isThoughtList(value: unknown): value is Thought[] {
   return Array.isArray(value) && value.every((t) => t && typeof t.thought === 'string' && typeof t.createdOn === 'string');
 }
 
-export async function scanAllThoughts(dir: string): Promise<ProjectThoughts[]> {
+/** `firstColor` is where this folder's projects start in the colour palette, so a second root does not repeat the first's colours. */
+export async function scanAllThoughts(dir: string, firstColor = 0): Promise<ProjectThoughts[]> {
   const results: ProjectThoughts[] = [];
-  let colorIdx = 0;
+  let colorIdx = firstColor;
 
   async function recurse(d: string): Promise<void> {
     let entries: Awaited<ReturnType<typeof window.appAPI.fs.readDir>>;
@@ -78,3 +80,10 @@ export function mergeVisibleThoughts(projects: readonly ProjectThoughts[], hidde
   );
 }
 
+
+/** Every project's thoughts across all roots (a roots key from `rootsKey`), in root order, with colours that run on across roots. */
+export async function scanAllThoughtsInRoots(key: string): Promise<ProjectThoughts[]> {
+  const all: ProjectThoughts[] = [];
+  for (const root of rootsFromKey(key)) all.push(...(await scanAllThoughts(root, all.length)));
+  return all;
+}

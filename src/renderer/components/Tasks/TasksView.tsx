@@ -29,7 +29,7 @@ type Editing = { task: Task } | { defaults: NewTaskDefaults } | null;
 
 /** The Tasks board: every task from the project and the shared team folder, grouped by status or by team member. */
 export function TasksView({ onClose }: TasksViewProps) {
-  const { tasks, problems, conflicts, dirs, proposals, loaded } = useTasks();
+  const { tasks, problems, conflicts, dirs, proposals, statuses, configWarnings, loaded } = useTasks();
   const [groupBy, setGroupBy] = useState<GroupBy>('member');
   const [scope, setScope] = useState<TaskScope | 'all'>('all');
   const [assignee, setAssignee] = useState('');
@@ -281,6 +281,16 @@ export function TasksView({ onClose }: TasksViewProps) {
         </div>
       )}
 
+      {configWarnings.length > 0 && (
+        <div role="status" className="border-b border-border bg-tone-yellow/10 px-4 py-2 text-xs">
+          <div className="flex items-center gap-1.5 font-medium text-foreground">
+            <WarningCircle size={14} className="text-tone-yellow" weight="fill" />
+            tasksConfig.json has {configWarnings.length === 1 ? 'a problem' : `${configWarnings.length} problems`}. The valid parts still apply.
+          </div>
+          <ul className="mt-1.5 space-y-0.5 pl-5 text-muted-foreground">{configWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
+        </div>
+      )}
+
       {problems.length > 0 && (
         <div className="border-b border-border bg-tone-yellow/10 px-4 py-2 text-xs">
           <button type="button" className="flex items-center gap-1.5 font-medium text-foreground" aria-expanded={showProblems} onClick={() => setShowProblems((v) => !v)}>
@@ -333,11 +343,11 @@ export function TasksView({ onClose }: TasksViewProps) {
           <p className="p-8 text-center text-sm text-muted-foreground">Loading tasks…</p>
         ) : (
           view === 'list' ? (
-            <TaskList tasks={visible} today={today} members={members} onOpen={(task) => setEditing({ task })} onBulkChange={bulkChange} onBulkArchive={bulkArchive} />
+            <TaskList tasks={visible} today={today} members={members} statuses={statuses} onOpen={(task) => setEditing({ task })} onBulkChange={bulkChange} onBulkArchive={bulkArchive} />
           ) : view === 'calendar' ? (
             <TaskCalendar tasks={visible} today={today} onOpen={(task) => setEditing({ task })} />
           ) : (
-          <TaskBoard tasks={visible} allTasks={tasks} groupBy={groupBy} showDone={showDone} today={today} onOpen={(task) => setEditing({ task })} onDelete={setDeleting} onMove={(task, change) => void move(task, change)} onReorder={(changes) => void reorder(changes)} />
+          <TaskBoard tasks={visible} allTasks={tasks} groupBy={groupBy} showDone={showDone} today={today} statuses={statuses} onOpen={(task) => setEditing({ task })} onDelete={setDeleting} onMove={(task, change) => void move(task, change)} onReorder={(changes) => void reorder(changes)} />
           )
         )}
       </div>
@@ -348,6 +358,7 @@ export function TasksView({ onClose }: TasksViewProps) {
           task={'task' in editing ? editing.task : undefined}
           defaults={'defaults' in editing ? editing.defaults : undefined}
           members={members}
+          statuses={statuses}
           allTasks={tasks}
           myName={myName}
           scopes={scopes}

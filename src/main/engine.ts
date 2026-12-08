@@ -140,7 +140,7 @@ export async function startConversation(
   options?: {
     isThought?: boolean;
     resumeSessionId?: string;
-    rootPath?: string;
+    rootPaths?: string[];
     setActiveProject?: (projectPath: string) => void;
   },
 ) {
@@ -156,7 +156,7 @@ export async function startConversation(
     isThought: options?.isThought,
     resumeSessionId: options?.resumeSessionId,
     systemInstructions: instructions,
-    rootPath: options?.rootPath,
+    rootPaths: options?.rootPaths,
     setActiveProject: options?.setActiveProject,
   });
 }

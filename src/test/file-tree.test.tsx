@@ -34,7 +34,7 @@ const menuLabels = () => screen.getAllByRole('menuitem').map((m) => m.textConten
 beforeEach(() => {
   vi.clearAllMocks();
   (window as unknown as { appAPI: unknown }).appAPI = api;
-  useAppStore.setState({ openFiles: [], activeFilePath: null, pinnedPaths: [], rootPath: '/p' });
+  useAppStore.setState({ openFiles: [], activeFilePath: null, pinnedPaths: [], rootPaths: ['/p'] });
 });
 afterEach(cleanup);
 

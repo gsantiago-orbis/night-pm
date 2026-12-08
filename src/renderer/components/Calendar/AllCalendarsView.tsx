@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { useAppStore } from '../../store';
 import { CalendarView } from './CalendarView';
 import { useAsyncData } from '../../hooks/useAsyncData';
+import { rootsFromKey, rootsKey } from '../../../shared/roots';
 import type { CalendarEvent, OpenFile } from '../../types';
 
 interface Props {
@@ -35,9 +36,15 @@ async function scanCalendars(dir: string): Promise<CalendarEvent[]> {
   return all;
 }
 
+/** The events of every project across all roots (a roots key from `rootsKey`). */
+export async function scanCalendarsInRoots(key: string): Promise<CalendarEvent[]> {
+  const perRoot = await Promise.all(rootsFromKey(key).map(scanCalendars));
+  return perRoot.flat();
+}
+
 export function AllCalendarsView({ onClose }: Props) {
-  const rootPath = useAppStore((s) => s.rootPath);
-  const { data, loading } = useAsyncData(rootPath, scanCalendars);
+  const rootPaths = useAppStore((s) => s.rootPaths);
+  const { data, loading } = useAsyncData(rootPaths.length > 0 ? rootsKey(rootPaths) : null, scanCalendarsInRoots);
   const mergedEvents = data ?? NO_EVENTS;
 
   const dummyFile: OpenFile = { path: '__all_calendars__', name: 'All Calendars', content: '[]' };

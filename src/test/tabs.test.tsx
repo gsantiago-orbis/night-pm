@@ -16,7 +16,7 @@ function seed(names: string[], activeName: string | null) {
     openFiles: names.map(f),
     activeFilePath: activeName ? `/p/${activeName}.md` : null,
     pinnedPaths: [],
-    rootPath: '/p',
+    rootPaths: ['/p'],
   });
 }
 
@@ -159,6 +159,25 @@ describe('TabBar menu', () => {
     openMenu('a.md');
     expect((await screen.findByRole('menuitem', { name: 'Close Others' })).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('menuitem', { name: 'Close to the Right' }).getAttribute('aria-disabled')).toBe('true');
+  });
+  it('Copy Relative Path is relative to the root the file lives in, whichever root that is', async () => {
+    const copy = vi.spyOn(clipboard, 'copyText').mockResolvedValue(true);
+    useAppStore.setState({
+      rootPaths: ['/sharepoint/Board', '/laptop/Personal'],
+      openFiles: [
+        { path: '/sharepoint/Board/Team-Members/info.md', name: 'info.md', content: '' },
+        { path: '/laptop/Personal/My-Tasks/todos.json', name: 'todos.json', content: '' },
+      ],
+      activeFilePath: '/sharepoint/Board/Team-Members/info.md',
+      pinnedPaths: [],
+    });
+    render(<TabBar />);
+    for (const [tab, want] of [['info.md', 'Team-Members/info.md'], ['todos.json', 'My-Tasks/todos.json']] as const) {
+      openMenu(tab);
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Relative Path' }));
+      expect(copy).toHaveBeenLastCalledWith(want);
+    }
+    copy.mockRestore();
   });
   it('middle-click closes a tab; double-click does not', () => {
     seed(['a', 'b'], 'a');

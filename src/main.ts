@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, Notification, shell, Tray } from 'electron';
 import { describeNewProposals } from './shared/proposal-digest';
 import type { Proposal } from './shared/tasks';
+import { normalizeRoots, scanRootsMerged } from './shared/roots';
 import { loginItemOptions, quitWhenWindowsClosed, startedHidden } from './main/background';
 import started from 'electron-squirrel-startup';
 import { registerIpcHandlers } from './main/ipc-handlers';
@@ -30,7 +31,8 @@ if (started) {
 app.setName(BRAND.displayName);
 
 let activeProjectPath: string | null = null;
-let rootDirPath: string | null = null;
+/** Every folder scanned for projects, in sidebar order. */
+let rootDirPaths: string[] = [];
 
 /**
  * Set the active project and save the settings.
@@ -93,12 +95,14 @@ app.on('ready', () => {
   const settings = await loadSettings();
   // A saved selection that is no longer a project is forgotten, and cleared from the settings.
   activeProjectPath = await restoreActiveProject(settings.selectedProjectPath, isProjectDirectory, () => void saveSettings({ selectedProjectPath: '' }));
-  rootDirPath = settings.lastProjectPath || null;
+  rootDirPaths = settings.rootPaths;
 
   ipcMain.handle('settings:get', () => loadSettings());
   ipcMain.handle('settings:set', async (_event, newSettings: Record<string, unknown>) => {
-    if (typeof newSettings.lastProjectPath === 'string') rootDirPath = newSettings.lastProjectPath;
+    // The roots are cleaned once here, so what is kept in memory is what gets saved.
+    if (Array.isArray(newSettings.rootPaths)) newSettings = { ...newSettings, rootPaths: normalizeRoots(newSettings.rootPaths) };
     const saved = await saveSettings(newSettings as Parameters<typeof saveSettings>[0]);
+    rootDirPaths = saved.rootPaths;
     if ('runInBackground' in newSettings) applyBackgroundSetting();
     return saved;
   });
@@ -120,7 +124,7 @@ app.on('ready', () => {
   // ── MCP HTTP Server ──
   startMcpHttpServer(
     () => activeProjectPath,
-    () => rootDirPath,
+    () => rootDirPaths,
     setActiveProject,
     () => resolveTaskDirs(null, getSetting('teamTasksFolder')).team,
   ).catch((e) => console.error('[MCP HTTP] Failed to start:', e));
@@ -130,7 +134,7 @@ app.on('ready', () => {
     await stopMcpHttpServer();
     return startMcpHttpServer(
       () => activeProjectPath,
-      () => rootDirPath,
+      () => rootDirPaths,
       setActiveProject,
       () => resolveTaskDirs(null, getSetting('teamTasksFolder')).team,
     );
@@ -138,8 +142,7 @@ app.on('ready', () => {
 
   // ── Project listing ──
   ipcMain.handle('project:list', async () => {
-    if (!rootDirPath) return [];
-    return scanProjectTree(rootDirPath);
+    return scanRootsMerged(rootDirPaths, scanProjectTree);
   });
 
   // ── AI: Thoughts (also handles doc chat via optional filePath) ──
@@ -179,7 +182,7 @@ app.on('ready', () => {
     await startConversation(
       key, targetProject, prompt, send,
       'ai:message', 'ai:progress', 'ai:done',
-      { isThought: true, rootPath: rootDirPath ?? undefined, setActiveProject },
+      { isThought: true, rootPaths: rootDirPaths, setActiveProject },
     );
   });
 
@@ -208,7 +211,7 @@ app.on('ready', () => {
     await startConversation(
       'console', activeProjectPath, command, send,
       'ai:console-message', 'ai:console-progress', 'ai:console-done',
-      { rootPath: rootDirPath ?? undefined, setActiveProject },
+      { rootPaths: rootDirPaths, setActiveProject },
     );
   });
 
@@ -236,7 +239,7 @@ app.on('ready', () => {
     await startConversation(
       'thought', activeProjectPath, '', send,
       'ai:message', 'ai:progress', 'ai:done',
-      { isThought: true, resumeSessionId: sessionId, rootPath: rootDirPath ?? undefined, setActiveProject },
+      { isThought: true, resumeSessionId: sessionId, rootPaths: rootDirPaths, setActiveProject },
     );
   });
 

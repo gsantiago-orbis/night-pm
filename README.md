@@ -59,7 +59,7 @@ On first launch, FalconPM detects which AI CLIs are available and prompts you to
 
 ### Create a Project
 
-1. Click **Open** in the sidebar and select a directory, or click **+ New Project** to scaffold one.
+1. Click **Open** in the sidebar and select a directory, or click **+ New Project** to scaffold one. A directory you open is a **root**. Click **Add Folder** to add more roots, for example a team folder on SharePoint and a personal folder on this laptop. Each root is its own section in the sidebar, and the **x** on its heading removes it from the sidebar without touching the folder. The roots are remembered between launches.
 2. You can also right-click any folder in the file tree and select **New Doc**, **New File**, **New Folder**, or **New Project**. Names are entered inline in the tree (no popup dialog).
 3. A project is identified by its `project.fpm` file and contains these files:
 
@@ -171,7 +171,7 @@ FalconPM exposes 28+ MCP tools for AI engines to manage project data:
 |------|-------------|
 | `project_info` | Read project info from project.fpm and info.md |
 | `project_info_update` | Update project identity (name, description, whoAmI, tags) |
-| `project_list` | List all available projects (recursive tree with nested projects) |
+| `project_list` | List all available projects across every root (recursive tree with nested projects; each top-level project carries its `root`) |
 | `project_set_active` | Set the active project by path |
 
 ### Ideas
@@ -222,6 +222,29 @@ Example config for Claude Desktop (`claude_desktop_config.json`). Claude Desktop
 Claude Code: `claude mcp add --transport sse falcon-pm http://127.0.0.1:7877/sse`. Configs for Cursor, Windsurf, Gemini CLI, Codex and OpenCode are in [docs/MCP_TOOLS.md](docs/MCP_TOOLS.md#using-with-external-apps).
 
 If port 7877 is in use, the server picks the next available port. Check Settings for the actual URL.
+
+## Task board configuration (`tasksConfig.json`)
+
+Put a `tasksConfig.json` in the shared team tasks folder, or in `<project>/tasks` if you have no team folder (the team folder wins). The board reloads when the file changes. It currently configures one thing: the Kanban statuses and their colours.
+
+```json
+{
+  "statuses": [
+    { "id": "todo", "label": "Backlog", "color": "gray" },
+    { "id": "doing", "label": "In progress", "color": "#3b82f6" },
+    { "id": "review", "label": "In review", "color": "purple" },
+    { "id": "blocked", "color": "red" },
+    { "id": "done", "color": "green" }
+  ]
+}
+```
+
+- `id`: 1 to 20 characters of `a-z`, `0-9` and `-`. It is what task files and MCP tools store.
+- `label`: the column title. Optional (built-in ids keep their usual label).
+- `color`: `#rgb`, `#rrggbb`, or `gray`, `blue`, `green`, `red`, `yellow`, `orange`, `purple`, `pink`, `teal`, `cyan`, `indigo`. Optional (built-in ids keep their theme colour).
+- Column order is the list order. `todo` (new tasks start there) and `done` (finished tasks, hidden by "Show done") always exist: they are added if you leave them out.
+- A task file whose status is no longer listed shows in the `todo` column; the file is not rewritten until you edit the task.
+- A problem in the file shows as a warning on the board; the valid entries still apply. Without the file, the four default statuses are used.
 
 ## Project Identity (`project.fpm`)
 

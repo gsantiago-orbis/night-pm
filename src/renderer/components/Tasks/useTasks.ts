@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { TaskConflict } from '../../../shared/conflict';
-import type { Proposal, Task, TaskProblem } from '../../../shared/tasks';
+import { DEFAULT_STATUSES, type Proposal, type StatusDef, type Task, type TaskProblem } from '../../../shared/tasks';
 import { useAppStore } from '../../store';
 
 export interface TasksState {
@@ -9,14 +9,17 @@ export interface TasksState {
   conflicts: TaskConflict[];
   dirs: { project: string | null; team: string | null };
   proposals: Proposal[];
+  /** Board columns, from tasksConfig.json or the defaults. */
+  statuses: StatusDef[];
+  configWarnings: string[];
   loaded: boolean;
 }
 
-const EMPTY: TasksState = { tasks: [], problems: [], conflicts: [], dirs: { project: null, team: null }, proposals: [], loaded: false };
+const EMPTY: TasksState = { tasks: [], problems: [], conflicts: [], dirs: { project: null, team: null }, proposals: [], statuses: [...DEFAULT_STATUSES], configWarnings: [], loaded: false };
 
 async function fetchState(): Promise<TasksState> {
   const [list, proposals] = await Promise.all([window.appAPI.tasks.list(), window.appAPI.tasks.proposals()]);
-  return { ...list, proposals, loaded: true };
+  return { ...list, statuses: list.statuses ?? [...DEFAULT_STATUSES], configWarnings: list.configWarnings ?? [], proposals, loaded: true };
 }
 
 /**

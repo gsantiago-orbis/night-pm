@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { useAppStore } from '../../store';
 import { TodoItem } from './TodoItem';
 import { useAsyncData } from '../../hooks/useAsyncData';
+import { rootsFromKey, rootsKey } from '../../../shared/roots';
 import { useToggledNames } from '../../hooks/useToggledNames';
 import type { Todo } from '../../types';
 import { BRAND } from '../../../brand';
@@ -32,9 +33,10 @@ type StatusFilter = 'all' | 'created' | 'blocked' | 'done';
 
 const NO_PROJECTS: ProjectTodos[] = [];
 
-async function scanAllTodos(dir: string): Promise<ProjectTodos[]> {
+/** `firstColor` is where this folder's projects start in the colour palette, so a second root does not repeat the first's colours. */
+async function scanAllTodos(dir: string, firstColor = 0): Promise<ProjectTodos[]> {
   const results: ProjectTodos[] = [];
-  let colorIdx = 0;
+  let colorIdx = firstColor;
 
   async function recurse(d: string): Promise<void> {
     let entries: Awaited<ReturnType<typeof window.appAPI.fs.readDir>>;
@@ -88,10 +90,18 @@ async function scanAllTodos(dir: string): Promise<ProjectTodos[]> {
   return results;
 }
 
+/** Every project's to-dos across all roots (a roots key from `rootsKey`), in root order, with colours that run on across roots. */
+export async function scanAllTodosInRoots(key: string): Promise<ProjectTodos[]> {
+  const all: ProjectTodos[] = [];
+  for (const root of rootsFromKey(key)) all.push(...(await scanAllTodos(root, all.length)));
+  return all;
+}
+
 export function AllTodosView({ onClose }: Props) {
-  const rootPath = useAppStore((s) => s.rootPath);
-  const { data: scanned, loading } = useAsyncData(rootPath, scanAllTodos);
-  const [hiddenNames, toggleProject] = useToggledNames(rootPath);
+  const rootPaths = useAppStore((s) => s.rootPaths);
+  const key = rootPaths.length > 0 ? rootsKey(rootPaths) : null;
+  const { data: scanned, loading } = useAsyncData(key, scanAllTodosInRoots);
+  const [hiddenNames, toggleProject] = useToggledNames(key);
   const [filter, setFilter] = useState<StatusFilter>('all');
 
   const projects = useMemo(

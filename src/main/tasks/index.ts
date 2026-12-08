@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { refreshStatuses } from './config';
 import { commitFile } from './git-commit';
 import { TaskService, type ServiceDeps } from './service';
 import type { TaskDirs } from './task-store';
@@ -23,9 +24,14 @@ export function configureTaskService(overrides: Partial<ServiceDeps>): void {
   if (overrides.store) taskService.restore();
 }
 
-/** `<project>/tasks` and the shared team folder (absolute paths only; anything else is ignored). */
+/**
+ * `<project>/tasks` and the shared team folder (absolute paths only; anything else is ignored).
+ * Also reloads `tasksConfig.json` from them: every task operation starts here, so the status list is never stale.
+ */
 export function resolveTaskDirs(projectPath: string | null | undefined, teamFolder: string | null | undefined): TaskDirs {
   const project = projectPath?.trim() ? path.join(projectPath.trim(), 'tasks') : null;
   const team = teamFolder?.trim() && path.isAbsolute(teamFolder.trim()) ? path.normalize(teamFolder.trim()) : null;
-  return { project, team };
+  const dirs = { project, team };
+  refreshStatuses(dirs);
+  return dirs;
 }

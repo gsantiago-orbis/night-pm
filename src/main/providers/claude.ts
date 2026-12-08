@@ -13,21 +13,21 @@ import { BRAND } from '../../brand';
 
 interface ProjectMcpOptions {
   projectPath: string;
-  rootPath?: string;
+  rootPaths?: string[];
   setActiveProject?: (projectPath: string) => void;
   /** When set, context is resolved per tool call so project_set_active and other changes are visible. */
   getProjectPath?: () => string | null;
-  getRootPath?: () => string | null;
+  getRootPaths?: () => string[];
 }
 
 export function createProjectMcpServer(opts: ProjectMcpOptions) {
-  const { projectPath, rootPath, setActiveProject } = opts;
+  const { projectPath, rootPaths, setActiveProject } = opts;
   if (!projectPath?.trim()) {
     throw new Error('Project path is required to create the MCP server.');
   }
   const ctx = createMcpContext({
     projectPath,
-    scanRoot: rootPath ?? path.dirname(projectPath),
+    scanRoots: rootPaths && rootPaths.length > 0 ? rootPaths : [path.dirname(projectPath)],
     setActiveProject,
     scanProjectTree,
   });
@@ -279,7 +279,7 @@ export function createClaudeProvider(
       const inputQueue = new MessageQueue();
       const mcpServer = createProjectMcpServer({
         projectPath: opts.projectPath,
-        rootPath: opts.rootPath,
+        rootPaths: opts.rootPaths,
         setActiveProject: opts.setActiveProject,
       });
       const projectMcpServers = loadProjectMcpServers(opts.projectPath);

@@ -1,5 +1,5 @@
 import type { Picks, TaskConflict } from '../shared/conflict';
-import type { ApplyResult, Proposal, Task, TaskLink, TaskProblem, TaskScope } from '../shared/tasks';
+import type { ApplyResult, Proposal, StatusDef, Task, TaskLink, TaskProblem, TaskScope } from '../shared/tasks';
 export interface DirEntry {
   name: string;
   path: string;
@@ -156,6 +156,8 @@ export interface AppSettings {
   maxTurns: number;
   skills: string[];
   lastProjectPath: string;
+  /** The folders scanned for projects, in sidebar order. */
+  rootPaths: string[];
   selectedProjectPath: string;
   /** Shared folder for team tasks. Empty = not configured. */
   teamTasksFolder: string;
@@ -228,7 +230,7 @@ export interface ArchivedTask {
 }
 
 export interface TasksAPI {
-  list: () => Promise<{ tasks: Task[]; problems: TaskProblem[]; conflicts: TaskConflict[]; dirs: { project: string | null; team: string | null } }>;
+  list: () => Promise<{ tasks: Task[]; problems: TaskProblem[]; conflicts: TaskConflict[]; dirs: { project: string | null; team: string | null }; statuses: StatusDef[]; configWarnings: string[] }>;
   proposals: () => Promise<Proposal[]>;
   /** Write an approved proposal. A delete needs `confirmDelete: true`, passed only after a second prompt. */
   apply: (id: string, opts?: { confirmDelete?: boolean }) => Promise<ApplyResult>;

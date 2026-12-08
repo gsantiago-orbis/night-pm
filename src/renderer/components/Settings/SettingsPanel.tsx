@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   maxTurns: 25,
   skills: [],
   lastProjectPath: '',
+  rootPaths: [],
   selectedProjectPath: '',
   teamTasksFolder: '',
   myName: '',
@@ -230,8 +231,14 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
               <Input value={settings.selectedProjectPath || '(none selected)'} readOnly className="text-muted-foreground" />
             </div>
             <div className="space-y-1.5">
-              <Label>Last Opened Directory</Label>
-              <Input value={settings.lastProjectPath || '(none)'} readOnly className="text-muted-foreground" />
+              <Label>{settings.rootPaths.length > 1 ? 'Folders' : 'Folder'}</Label>
+              {settings.rootPaths.length === 0 ? (
+                <Input value="(none)" readOnly className="text-muted-foreground" />
+              ) : (
+                settings.rootPaths.map((root) => (
+                  <Input key={root} value={root} readOnly className="text-muted-foreground" />
+                ))
+              )}
             </div>
           </div>
         </section>

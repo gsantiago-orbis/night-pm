@@ -18,7 +18,7 @@ beforeEach(async () => {
   team = path.join(base, 'team');
   await fs.mkdir(path.join(project, 'tasks'), { recursive: true });
   await fs.mkdir(team);
-  ctx = createMcpContext({ projectPath: project, scanRoot: base, scanProjectTree: async () => [], teamTasksDir: team, clientName: 'claude-code' });
+  ctx = createMcpContext({ projectPath: project, scanRoots: [base], scanProjectTree: async () => [], teamTasksDir: team, clientName: 'claude-code' });
   for (const p of taskService.listProposals()) taskService.reject(p.id);
 });
 
@@ -122,7 +122,7 @@ describe('proposing', () => {
     expect(taskService.listProposals()).toEqual([]);
   });
   it('works for the team folder even with no project open', async () => {
-    ctx = createMcpContext({ projectPath: null, scanRoot: '', scanProjectTree: async () => [], teamTasksDir: team });
+    ctx = createMcpContext({ projectPath: null, scanRoots: [], scanProjectTree: async () => [], teamTasksDir: team });
     expect((await call('task_propose_create', { title: 'Team only', scope: 'team' })).isError).toBe(false);
     expect((await call('task_propose_create', { title: 'No project', scope: 'project' })).isError).toBe(true);
   });

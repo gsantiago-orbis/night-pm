@@ -73,7 +73,7 @@ describe('claude-tools', () => {
     it('returns an object with expected SDK server shape when given valid path', () => {
       const server = createProjectMcpServer({
         projectPath: testDir,
-        rootPath: path.dirname(testDir),
+        rootPaths: [path.dirname(testDir)],
       });
       expect(server).toBeDefined();
       expect(typeof server).toBe('object');
@@ -101,7 +101,7 @@ describe('claude-tools', () => {
       };
       const ctx = createMcpContext({
         projectPath: testDir,
-        scanRoot: path.dirname(testDir),
+        scanRoots: [path.dirname(testDir)],
         setActiveProject,
         scanProjectTree,
       });
@@ -118,7 +118,7 @@ describe('claude-tools', () => {
     it('context built with valid projectPath passes requireProject', async () => {
       const ctx = createMcpContext({
         projectPath: testDir,
-        scanRoot: path.dirname(testDir),
+        scanRoots: [path.dirname(testDir)],
         setActiveProject: undefined,
         scanProjectTree,
       });
@@ -134,7 +134,7 @@ describe('claude-tools', () => {
     it('context built with null projectPath fails requireProject', async () => {
       const ctx = createMcpContext({
         projectPath: null,
-        scanRoot: '',
+        scanRoots: [],
         setActiveProject: undefined,
         scanProjectTree,
       });

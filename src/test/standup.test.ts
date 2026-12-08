@@ -64,7 +64,7 @@ describe('standup_generate reads both to-dos and task files', () => {
     await fs.writeFile(path.join(root, 'todos.json'), JSON.stringify([{ id: 't1', title: 'Quick todo', status: 'created', dueDate: '', createdOn: '', updatedOn: '' }]));
     const soon = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     await fs.writeFile(path.join(root, 'tasks', 'a-1.md'), `---\nid: A1\ntitle: Real task\nstatus: todo\nassignee: Ana\ndue: ${soon}\n---\n`);
-    const ctx = createMcpContext({ projectPath: root, scanRoot: root, setActiveProject: () => undefined, scanProjectTree: async () => [] });
+    const ctx = createMcpContext({ projectPath: root, scanRoots: [root], setActiveProject: () => undefined, scanProjectTree: async () => [] });
     const result = await standupGenerate(ctx, {});
     const text = result.content[0].text;
     expect(text).toContain('Quick todo');

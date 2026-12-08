@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { FolderOpen, Plus, ArrowsClockwise, GearSix, Crosshair, Terminal, CalendarBlank, CheckSquare, Kanban, Lightning, Sun, Moon } from '@phosphor-icons/react';
+import { FolderOpen, FolderPlus, Plus, ArrowsClockwise, GearSix, Crosshair, Terminal, CalendarBlank, CheckSquare, Kanban, Lightning, Sun, Moon, X } from '@phosphor-icons/react';
 import { useProposalCount } from '../Tasks/useTasks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,6 +8,8 @@ import { useAppStore } from '../../store';
 import { FileTree } from './FileTree';
 import { useTheme } from '../../hooks/useTheme';
 import { BRAND } from '../../../brand';
+import { cn } from '@/lib/utils';
+import { addRoot, removeRoot, rootFor, rootLabel, rootsFromKey, rootsKey, samePath } from '../../../shared/roots';
 
 interface SidebarProps {
   onOpenSettings: () => void;
@@ -20,38 +22,43 @@ interface SidebarProps {
 
 export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onOpenAllTodos, onOpenTasks, onOpenAllThoughts }: SidebarProps) {
   const pendingProposals = useProposalCount();
-  const rootPath = useAppStore((s) => s.rootPath);
-  const setRootPath = useAppStore((s) => s.setRootPath);
+  const rootPaths = useAppStore((s) => s.rootPaths);
+  const setRootPaths = useAppStore((s) => s.setRootPaths);
   const selectedProjectPath = useAppStore((s) => s.selectedProjectPath);
   const setSelectedProject = useAppStore((s) => s.setSelectedProject);
-  const fileTree = useAppStore((s) => s.fileTree);
+  const fileTrees = useAppStore((s) => s.fileTrees);
   const setFileTree = useAppStore((s) => s.setFileTree);
   const [newProjectName, setNewProjectName] = useState('');
+  // Which root a new project goes in, when there is more than one. Empty = the default choice.
+  const [newProjectRoot, setNewProjectRoot] = useState('');
   const [showNewProject, setShowNewProject] = useState(false);
   const { theme, toggleTheme } = useTheme();
 
-  // Re-reads the tree for `dirPath`, or for the current root when called without one.
+  // Re-reads the tree for the root `dirPath`, or for every root when called without one.
+  // One root that cannot be read (a library that is offline) does not stop the others.
   const refreshTree = useCallback(
     async (dirPath?: string) => {
-      const target = dirPath || useAppStore.getState().rootPath;
-      if (!target) return;
-      try {
-        const entries = await window.appAPI.fs.readDir(target);
-        setFileTree(entries);
-      } catch (err) {
-        console.error('Failed to read directory:', err);
-      }
+      const targets = dirPath ? [dirPath] : useAppStore.getState().rootPaths;
+      await Promise.all(
+        targets.map(async (root) => {
+          try {
+            setFileTree(root, await window.appAPI.fs.readDir(root));
+          } catch (err) {
+            console.error(`Failed to read directory ${root}:`, err);
+          }
+        }),
+      );
     },
     [setFileTree],
   );
 
-  // Restore the last session once on mount. The root is read from the store when the
-  // settings arrive, so a root opened in the meantime is not overwritten.
+  // Restore the last session once on mount. The roots are read from the store when the
+  // settings arrive, so a root added in the meantime is not overwritten.
   useEffect(() => {
     window.appAPI.settings.get().then((settings) => {
-      if (settings.lastProjectPath && !useAppStore.getState().rootPath) {
-        setRootPath(settings.lastProjectPath);
-        refreshTree(settings.lastProjectPath);
+      if (settings.rootPaths.length > 0 && useAppStore.getState().rootPaths.length === 0) {
+        setRootPaths(settings.rootPaths);
+        void refreshTree();
       }
       if (settings.selectedProjectPath) {
         const restored = settings.selectedProjectPath;
@@ -60,19 +67,23 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
         });
       }
     });
-  }, [setRootPath, setSelectedProject, refreshTree]);
+  }, [setRootPaths, setSelectedProject, refreshTree]);
 
+  // Watch every root. A change event names the folder that changed, so only its root is re-read.
+  // Keyed by the roots' text, so a new list with the same roots does not re-subscribe.
+  const watchedRoots = rootsKey(rootPaths);
   useEffect(() => {
-    if (!rootPath) return;
-    window.appAPI.fs.watchDir(rootPath);
-    const cleanup = window.appAPI.fs.onDirChanged(() => {
-      refreshTree(rootPath);
+    const roots = rootsFromKey(watchedRoots);
+    for (const root of roots) window.appAPI.fs.watchDir(root);
+    const cleanup = window.appAPI.fs.onDirChanged((changed) => {
+      const root = rootFor(roots, changed);
+      void refreshTree(root ?? undefined);
     });
     return () => {
-      window.appAPI.fs.unwatchDir(rootPath);
+      for (const root of roots) window.appAPI.fs.unwatchDir(root);
       cleanup();
     };
-  }, [rootPath, refreshTree]);
+  }, [watchedRoots, refreshTree]);
 
   // Sync store when active project changes from main (e.g. via MCP project_set_active)
   useEffect(() => {
@@ -82,24 +93,41 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
     return unsubscribe;
   }, [setSelectedProject]);
 
-  async function handleOpenDirectory() {
+  // Adds a folder as another root. One already listed is only re-read.
+  async function handleAddDirectory(): Promise<string | null> {
     const dirPath = await window.appAPI.dialog.openDirectory();
-    if (dirPath) {
-      setRootPath(dirPath);
-      await window.appAPI.settings.set({ lastProjectPath: dirPath });
-      await refreshTree(dirPath);
+    if (!dirPath) return null;
+    const next = addRoot(useAppStore.getState().rootPaths, dirPath);
+    if (next.length !== useAppStore.getState().rootPaths.length) {
+      setRootPaths(next);
+      await window.appAPI.settings.set({ rootPaths: next, lastProjectPath: dirPath });
     }
+    // Read and report the root as it is listed, so a folder added twice (one spelling with a trailing
+    // slash) refreshes the root already there instead of filing a tree under a second name.
+    const listed = rootFor(useAppStore.getState().rootPaths, dirPath) ?? dirPath;
+    await refreshTree(listed);
+    return listed;
+  }
+
+  // Takes a root out of the sidebar. Nothing on disk is touched.
+  async function handleRemoveRoot(root: string) {
+    const next = removeRoot(useAppStore.getState().rootPaths, root);
+    setRootPaths(next);
+    await window.appAPI.settings.set({ rootPaths: next });
+  }
+
+  // A new project goes in the root picked in the form; else the root of the active project; else the first.
+  function projectRoot(): string | null {
+    if (newProjectRoot && rootPaths.includes(newProjectRoot)) return newProjectRoot;
+    return (selectedProjectPath && rootFor(rootPaths, selectedProjectPath)) || rootPaths[0] || null;
   }
 
   async function handleNewProject() {
     if (!newProjectName.trim()) return;
-    let targetPath = rootPath;
+    let targetPath = projectRoot();
     if (!targetPath) {
-      const dirPath = await window.appAPI.dialog.openDirectory();
-      if (!dirPath) return;
-      targetPath = dirPath;
-      setRootPath(dirPath);
-      await window.appAPI.settings.set({ lastProjectPath: dirPath });
+      targetPath = await handleAddDirectory();
+      if (!targetPath) return;
     }
     try {
       const projectPath = await window.appAPI.project.scaffold(targetPath, newProjectName.trim());
@@ -114,9 +142,8 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
   }
 
   // The root folder is not a tree entry, so it can be picked here when it is itself a project.
-  async function handleRootDoubleClick() {
-    if (!rootPath) return;
-    if (await window.appAPI.app.setActiveProject(rootPath)) setSelectedProject(rootPath);
+  async function handleRootDoubleClick(root: string) {
+    if (await window.appAPI.app.setActiveProject(root)) setSelectedProject(root);
   }
 
   const selectedName = selectedProjectPath?.split('/').pop() ?? null;
@@ -124,15 +151,11 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
   return (
     <div className="h-full bg-sidebar flex flex-col border-r border-sidebar-border">
       <div className="p-3 flex items-center gap-2 border-b border-sidebar-border">
-        <span
-          className="text-sm font-semibold text-sidebar-foreground flex-1 truncate"
-          title={rootPath ? `Double-click to make this folder the active project (only if it contains ${BRAND.projectFile})` : undefined}
-          onDoubleClick={handleRootDoubleClick}
-        >
-          {rootPath ? rootPath.split('/').pop() : BRAND.displayName}
+        <span className="text-sm font-semibold text-sidebar-foreground flex-1 truncate">
+          {BRAND.displayName}
         </span>
-        {rootPath && (
-          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => refreshTree()} title="Refresh">
+        {rootPaths.length > 0 && (
+          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => refreshTree()} title={rootPaths.length > 1 ? 'Refresh all folders' : 'Refresh'}>
             <ArrowsClockwise size={14} />
           </Button>
         )}
@@ -171,9 +194,15 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
       )}
 
       <div className="p-2 flex gap-1">
-        <Button variant="secondary" size="sm" className="flex-1 text-xs gap-1.5" onClick={handleOpenDirectory}>
-          <FolderOpen size={13} />
-          Open
+        <Button
+          variant="secondary"
+          size="sm"
+          className="flex-1 text-xs gap-1.5"
+          onClick={() => void handleAddDirectory()}
+          title="Add a folder to scan for projects. Folders you already added stay."
+        >
+          {rootPaths.length > 0 ? <FolderPlus size={13} /> : <FolderOpen size={13} />}
+          {rootPaths.length > 0 ? 'Add Folder' : 'Open'}
         </Button>
         <Button variant="outline" size="sm" className="flex-1 text-xs gap-1.5 text-primary border-primary/30 hover:bg-primary/10" onClick={() => setShowNewProject(!showNewProject)}>
           <Plus size={13} />
@@ -182,7 +211,19 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
       </div>
 
       {showNewProject && (
-        <div className="px-2 pb-2">
+        <div className="px-2 pb-2 space-y-1">
+          {rootPaths.length > 1 && (
+            <select
+              aria-label="Folder for the new project"
+              value={projectRoot() ?? ''}
+              onChange={(e) => setNewProjectRoot(e.target.value)}
+              className="h-7 w-full rounded-md border border-input bg-background px-2 text-xs"
+            >
+              {rootPaths.map((root) => (
+                <option key={root} value={root} title={root}>{rootLabel(root)}</option>
+              ))}
+            </select>
+          )}
           <div className="flex gap-1">
             <Input
               value={newProjectName}
@@ -200,8 +241,46 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
       )}
 
       <ScrollArea className="flex-1">
-        {rootPath ? (
-          <FileTree entries={fileTree} depth={0} basePath={rootPath} onRefresh={refreshTree} />
+        {rootPaths.length > 0 ? (
+          rootPaths.map((root) => {
+            // Same look as an active project in the tree: tinted row, accent edge, crosshair, bold name.
+            const isActiveRoot = selectedProjectPath !== null && samePath(root, selectedProjectPath);
+            return (
+            <section key={root} aria-label={rootLabel(root)}>
+              <div
+                className={cn(
+                  'group flex items-center gap-1 px-2 py-1 border-y border-sidebar-border first:border-t-0',
+                  isActiveRoot ? 'bg-primary/10 border-l-2 border-l-primary' : 'bg-sidebar-accent/40',
+                )}
+                aria-current={isActiveRoot ? 'true' : undefined}
+                data-active-root={isActiveRoot ? 'true' : undefined}
+              >
+                {isActiveRoot && <Crosshair size={11} className="text-primary shrink-0" weight="bold" />}
+                <span
+                  className={cn(
+                    'flex-1 truncate text-[11px] uppercase tracking-wide',
+                    isActiveRoot ? 'font-bold text-primary' : 'font-semibold text-sidebar-foreground/80',
+                  )}
+                  title={isActiveRoot ? `${root}\nActive project` : `${root}\nDouble-click to make this folder the active project (only if it contains ${BRAND.projectFile})`}
+                  onDoubleClick={() => void handleRootDoubleClick(root)}
+                >
+                  {rootLabel(root)}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-5 w-5 opacity-60 hover:opacity-100"
+                  onClick={() => void handleRemoveRoot(root)}
+                  title={`Remove ${rootLabel(root)} from the sidebar (nothing is deleted)`}
+                  aria-label={`Remove ${rootLabel(root)} from the sidebar`}
+                >
+                  <X size={11} />
+                </Button>
+              </div>
+              <FileTree entries={fileTrees[root] ?? []} depth={0} basePath={root} onRefresh={() => refreshTree(root)} />
+            </section>
+            );
+          })
         ) : (
           <div className="flex flex-col items-center justify-center h-full gap-4 px-5 py-10 text-center">
             <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-muted/60 border border-border">
@@ -216,7 +295,7 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
             <Button
               size="sm"
               className="gap-1.5 text-xs"
-              onClick={handleOpenDirectory}
+              onClick={() => void handleAddDirectory()}
             >
               <FolderOpen size={13} />
               Open Directory

@@ -6,7 +6,8 @@ import { useAppStore } from '../../store';
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { useToggledNames } from '../../hooks/useToggledNames';
 import { ThoughtCard } from './ThoughtCard';
-import { scanAllThoughts, mergeVisibleThoughts, type ProjectThoughts } from './thoughts-data';
+import { scanAllThoughtsInRoots, mergeVisibleThoughts, type ProjectThoughts } from './thoughts-data';
+import { rootsKey } from '../../../shared/roots';
 
 interface Props {
   onClose: () => void;
@@ -15,9 +16,10 @@ interface Props {
 const NO_PROJECTS: ProjectThoughts[] = [];
 
 export function AllThoughtsView({ onClose }: Props) {
-  const rootPath = useAppStore((s) => s.rootPath);
-  const { data, loading } = useAsyncData(rootPath, scanAllThoughts);
-  const [hiddenNames, toggleProject] = useToggledNames(rootPath);
+  const rootPaths = useAppStore((s) => s.rootPaths);
+  const key = rootPaths.length > 0 ? rootsKey(rootPaths) : null;
+  const { data, loading } = useAsyncData(key, scanAllThoughtsInRoots);
+  const [hiddenNames, toggleProject] = useToggledNames(key);
 
   const projects = data ?? NO_PROJECTS;
   const visibleThoughts = useMemo(() => mergeVisibleThoughts(projects, hiddenNames), [projects, hiddenNames]);

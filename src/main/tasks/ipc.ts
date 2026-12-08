@@ -4,7 +4,8 @@ import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { z } from 'zod';
 import { CONFLICT_FIELDS, type TaskConflict } from '../../shared/conflict';
-import type { ApplyResult, Proposal, Task, TaskProblem } from '../../shared/tasks';
+import type { ApplyResult, Proposal, StatusDef, Task, TaskProblem } from '../../shared/tasks';
+import { getConfigInfo, getStatuses } from './config';
 import { taskService } from './index';
 import { writeReportFile, type TaskDirs } from './task-store';
 
@@ -57,6 +58,9 @@ export interface TaskListResponse {
   tasks: Task[];
   problems: TaskProblem[];
   dirs: TaskDirs;
+  statuses: StatusDef[];
+  /** Problems in tasksConfig.json; the valid parts still apply. */
+  configWarnings: string[];
 }
 
 const watchers = new Map<string, fs.FSWatcher>();
@@ -99,7 +103,7 @@ export function registerTaskIpc(getDirs: () => TaskDirs) {
   ipcMain.handle('tasks:list', async (): Promise<TaskListResponse> => {
     const dirs = getDirs();
     ensureWatchers(dirs);
-    return { ...(await taskService.list(dirs)), conflicts: await taskService.listConflicts(dirs), dirs };
+    return { ...(await taskService.list(dirs)), conflicts: await taskService.listConflicts(dirs), dirs, statuses: getStatuses(), configWarnings: getConfigInfo().warnings };
   });
 
   ipcMain.handle('tasks:proposals', (): Proposal[] => taskService.listProposals());

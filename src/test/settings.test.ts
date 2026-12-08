@@ -228,4 +228,45 @@ describe('settings', () => {
       expect(onDisk.claude.authMode).toBe('auto');
     });
   });
+
+  describe('rootPaths', () => {
+    it('is empty when there is no settings file', async () => {
+      const { loadSettingsSync } = await import('../main/settings');
+      expect(loadSettingsSync().rootPaths).toEqual([]);
+    });
+
+    it('turns a file from before multiple roots into one root from lastProjectPath', async () => {
+      fs.writeFileSync(settingsPath, JSON.stringify({ provider: 'claude', lastProjectPath: '/old/root' }));
+      const { loadSettingsSync } = await import('../main/settings');
+      expect(loadSettingsSync().rootPaths).toEqual(['/old/root']);
+    });
+
+    it('keeps an empty list when the user removed every root, despite a leftover lastProjectPath', async () => {
+      fs.writeFileSync(settingsPath, JSON.stringify({ provider: 'claude', lastProjectPath: '/old/root', rootPaths: [] }));
+      const { loadSettingsSync } = await import('../main/settings');
+      expect(loadSettingsSync().rootPaths).toEqual([]);
+    });
+
+    it('saves two roots on different paths in order, and a fresh load reads them back', async () => {
+      const { saveSettings } = await import('../main/settings');
+      await saveSettings({ rootPaths: ['/sharepoint/FDE-Mission-Board', '/home/me/personal'] });
+      expect(JSON.parse(readSettingsFile()).rootPaths).toEqual(['/sharepoint/FDE-Mission-Board', '/home/me/personal']);
+      vi.resetModules();
+      const fresh = await import('../main/settings');
+      expect(fresh.loadSettingsSync().rootPaths).toEqual(['/sharepoint/FDE-Mission-Board', '/home/me/personal']);
+    });
+
+    it('replaces the list on save instead of merging it', async () => {
+      const { saveSettings, loadSettingsSync } = await import('../main/settings');
+      await saveSettings({ rootPaths: ['/a', '/b'] });
+      await saveSettings({ rootPaths: ['/b'] });
+      expect(loadSettingsSync().rootPaths).toEqual(['/b']);
+    });
+
+    it('drops blanks and duplicates from a hand-edited file', async () => {
+      fs.writeFileSync(settingsPath, JSON.stringify({ provider: 'claude', rootPaths: ['/a', '', '/a/', 7, '/b'] }));
+      const { loadSettingsSync } = await import('../main/settings');
+      expect(loadSettingsSync().rootPaths).toEqual(['/a', '/b']);
+    });
+  });
 });

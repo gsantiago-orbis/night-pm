@@ -1,9 +1,9 @@
 import * as yaml from 'js-yaml';
 import { isSafeExternalUrl } from '../../shared/url';
+import { getStatusIds, getStatuses } from './config';
 import {
   TASK_PRIORITIES,
   TASK_REPEATS,
-  TASK_STATUSES,
   blankTask,
   type Task,
   type TaskComment,
@@ -35,7 +35,7 @@ const FRONT_MATTER = /^﻿?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$
 const SCHEMA = yaml.CORE_SCHEMA;
 const KNOWN = ['id', 'title', 'status', 'assignee', 'due', 'remind', 'priority', 'repeat', 'tags', 'parent', 'blockedBy', 'links', 'rank', 'completed', 'comments', 'created', 'updated'];
 
-const STATUS_ALIASES: Record<string, TaskStatus> = {
+const STATUS_ALIASES: Record<string, string> = {
   todo: 'todo', 'to do': 'todo', 'to-do': 'todo', created: 'todo', open: 'todo', new: 'todo', backlog: 'todo', pending: 'todo',
   doing: 'doing', 'in progress': 'doing', 'in-progress': 'doing', inprogress: 'doing', started: 'doing', active: 'doing', wip: 'doing',
   blocked: 'blocked', waiting: 'blocked', 'on hold': 'blocked', hold: 'blocked',
@@ -44,7 +44,11 @@ const STATUS_ALIASES: Record<string, TaskStatus> = {
 
 export function normalizeStatus(value: unknown): TaskStatus {
   const key = String(value ?? '').trim().toLowerCase();
-  return STATUS_ALIASES[key] ?? 'todo';
+  const configured = getStatuses();
+  const exact = configured.find((s) => s.id === key || s.label.toLowerCase() === key);
+  if (exact) return exact.id;
+  const alias = STATUS_ALIASES[key];
+  return alias && configured.some((s) => s.id === alias) ? alias : 'todo';
 }
 
 function normalizePriority(value: unknown): TaskPriority | '' {
@@ -203,7 +207,7 @@ export interface TaskInput {
 export function validateTaskInput(input: TaskInput): string | null {
   if (input.title !== undefined && !input.title.trim()) return 'Title cannot be empty.';
   if (input.title !== undefined && input.title.length > 300) return 'Title is longer than 300 characters.';
-  if (input.status !== undefined && !(TASK_STATUSES as readonly string[]).includes(input.status)) return `Status must be one of: ${TASK_STATUSES.join(', ')}.`;
+  if (input.status !== undefined && !getStatusIds().includes(input.status)) return `Status must be one of: ${getStatusIds().join(', ')}.`;
   if (input.priority !== undefined && input.priority !== '' && !(TASK_PRIORITIES as readonly string[]).includes(input.priority)) return `Priority must be one of: ${TASK_PRIORITIES.join(', ')}.`;
   if (input.due !== undefined && input.due !== '' && !DATE_PATTERN.test(input.due)) return 'Due date must look like 2026-03-31.';
   if (input.remind !== undefined && input.remind !== '' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.remind)) return 'Reminder must look like 2026-03-31T09:00.';

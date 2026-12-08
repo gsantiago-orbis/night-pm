@@ -3,13 +3,91 @@
  * Pure data and pure functions only: no Node or DOM APIs.
  */
 
-export const TASK_STATUSES = ['todo', 'doing', 'blocked', 'done'] as const;
-export type TaskStatus = (typeof TASK_STATUSES)[number];
+/** A board status. `todo` and `done` always exist; any other id is a custom status from tasksConfig.json. */
+export type TaskStatus = string;
+
+export interface StatusDef {
+  id: TaskStatus;
+  label: string;
+  /** `#rrggbb`. Absent means the theme colour for the built-in status. */
+  color?: string;
+}
+
+export const DEFAULT_STATUSES: readonly StatusDef[] = [
+  { id: 'todo', label: 'To do' },
+  { id: 'doing', label: 'In progress' },
+  { id: 'blocked', label: 'Blocked' },
+  { id: 'done', label: 'Done' },
+];
+
+/** Ids of the built-in statuses. Prefer the configured list (`StatusDef[]`) wherever one is available. */
+export const TASK_STATUSES: readonly string[] = DEFAULT_STATUSES.map((s) => s.id);
+
+export const STATUS_LABELS: Record<string, string> = Object.fromEntries(DEFAULT_STATUSES.map((s) => [s.id, s.label]));
+
+export const TASKS_CONFIG_FILE = 'tasksConfig.json';
+
+const COLOR_NAMES: Record<string, string> = {
+  gray: '#6b7280', grey: '#6b7280', blue: '#3b82f6', green: '#10b981', red: '#ef4444', yellow: '#f59e0b',
+  orange: '#f97316', purple: '#a855f7', pink: '#ec4899', teal: '#14b8a6', cyan: '#06b6d4', indigo: '#6366f1',
+};
+
+/** `#rgb`, `#rrggbb` or a name from the small palette above, as `#rrggbb`; anything else is undefined. */
+export function parseStatusColor(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const v = value.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(v)) return v;
+  if (/^#[0-9a-f]{3}$/.test(v)) return `#${v[1]}${v[1]}${v[2]}${v[2]}${v[3]}${v[3]}`;
+  return COLOR_NAMES[v];
+}
+
+export const STATUS_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,19}$/;
+
+export interface TasksConfigResult {
+  statuses: StatusDef[];
+  /** Problems found in the file. The valid parts still apply. */
+  warnings: string[];
+}
+
+/**
+ * Read the text of tasksConfig.json: `{ "statuses": [{ "id": "review", "label": "In review", "color": "#a855f7" }] }`.
+ * Never throws. A bad entry is skipped with a warning; a bad file gives the defaults.
+ * `todo` (first) and `done` (last) are added if missing, because new tasks start in `todo` and finishing a task means `done`.
+ */
+export function parseTasksConfig(text: string | null): TasksConfigResult {
+  const defaults = (warnings: string[]): TasksConfigResult => ({ statuses: DEFAULT_STATUSES.map((s) => ({ ...s })), warnings });
+  if (text === null) return defaults([]);
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (err) {
+    return defaults([`${TASKS_CONFIG_FILE} is not valid JSON (${err instanceof Error ? err.message : 'parse error'}). Using the default statuses.`]);
+  }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return defaults([`${TASKS_CONFIG_FILE} must be a JSON object. Using the default statuses.`]);
+  const raw = (data as { statuses?: unknown }).statuses;
+  if (raw === undefined) return defaults([]);
+  if (!Array.isArray(raw)) return defaults(['"statuses" must be a list. Using the default statuses.']);
+  const warnings: string[] = [];
+  const out: StatusDef[] = [];
+  raw.slice(0, 20).forEach((entry, i) => {
+    const e = typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>) : null;
+    const id = typeof e?.id === 'string' ? e.id.trim().toLowerCase() : '';
+    if (!STATUS_ID_PATTERN.test(id)) { warnings.push(`statuses[${i}]: "id" must be 1 to 20 characters: a-z, 0-9 and "-". Skipped.`); return; }
+    if (out.some((s) => s.id === id)) { warnings.push(`statuses[${i}]: duplicate id "${id}". Skipped.`); return; }
+    const builtin = DEFAULT_STATUSES.find((s) => s.id === id);
+    const label = typeof e?.label === 'string' && e.label.trim() ? e.label.trim().slice(0, 40) : builtin?.label ?? id;
+    const color = e?.color === undefined ? undefined : parseStatusColor(e.color);
+    if (e?.color !== undefined && !color) warnings.push(`statuses[${i}] ("${id}"): colour "${String(e.color)}" is not a hex colour or a known name. Using the default colour.`);
+    out.push({ id, label, ...(color ? { color } : {}) });
+  });
+  if (raw.length > 20) warnings.push('Only the first 20 statuses are used.');
+  if (!out.some((s) => s.id === 'todo')) out.unshift({ ...DEFAULT_STATUSES[0] });
+  if (!out.some((s) => s.id === 'done')) out.push({ ...DEFAULT_STATUSES[3] });
+  return { statuses: out, warnings };
+}
 
 export const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
-
-export const STATUS_LABELS: Record<TaskStatus, string> = { todo: 'To do', doing: 'In progress', blocked: 'Blocked', done: 'Done' };
 
 export const TASK_REPEATS = ['daily', 'weekdays', 'weekly', 'monthly'] as const;
 export type TaskRepeat = (typeof TASK_REPEATS)[number];
@@ -123,7 +201,7 @@ export interface ApplyResult {
 
 export const UNASSIGNED = 'Unassigned';
 
-const STATUS_RANK: Record<TaskStatus, number> = { blocked: 0, doing: 1, todo: 2, done: 3 };
+const STATUS_RANK: Record<string, number> = { blocked: 0, doing: 1, todo: 2, done: 3 };
 const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2, '': 3 };
 
 /**
@@ -134,7 +212,7 @@ export function compareTasks(a: Task, b: Task): number {
   if (a.rank !== null && b.rank !== null && a.rank !== b.rank) return a.rank - b.rank;
   if ((a.rank === null) !== (b.rank === null)) return a.rank === null ? 1 : -1;
   return (
-    STATUS_RANK[a.status] - STATUS_RANK[b.status] ||
+    (STATUS_RANK[a.status] ?? 2) - (STATUS_RANK[b.status] ?? 2) ||
     (a.due || '9999').localeCompare(b.due || '9999') ||
     PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
     a.title.localeCompare(b.title)
@@ -180,10 +258,11 @@ export function groupByAssignee(tasks: Task[], opts: { includeDone?: boolean } =
     .map(({ assignee, tasks: columnTasks }) => ({ assignee, tasks: columnTasks }));
 }
 
-export function groupByStatus(tasks: Task[]): Record<TaskStatus, Task[]> {
-  const out: Record<TaskStatus, Task[]> = { todo: [], doing: [], blocked: [], done: [] };
-  for (const task of tasks) out[task.status].push(task);
-  for (const status of TASK_STATUSES) out[status].sort(compareTasks);
+export function groupByStatus(tasks: Task[], statuses: readonly StatusDef[] = DEFAULT_STATUSES): Record<TaskStatus, Task[]> {
+  const out: Record<TaskStatus, Task[]> = Object.fromEntries(statuses.map((s) => [s.id, [] as Task[]]));
+  // A task whose status is not on the board (the config changed) shows in To do rather than vanishing.
+  for (const task of tasks) (out[task.status] ?? out.todo).push(task);
+  for (const status of statuses) out[status.id].sort(compareTasks);
   return out;
 }
 

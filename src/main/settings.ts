@@ -5,6 +5,7 @@ import type { SecretKey } from './keychain';
 import { ALL_SECRET_KEYS, loadSecrets, setSecret } from './keychain';
 import type { ProviderId } from './providers/types';
 import { BRAND } from '../brand';
+import { normalizeRoots } from '../shared/roots';
 
 // ─── Secret path helpers (single place for "what is a secret" + where it lives) ───
 // SecretKey is the path as string, e.g. 'claude.anthropicApiKey' → ['claude', 'anthropicApiKey']
@@ -147,7 +148,10 @@ export interface AppSettings {
 
   maxTurns: number;
   skills: string[];
+  /** The last folder opened. Kept for older versions; `rootPaths` is the list the app uses. */
   lastProjectPath: string;
+  /** The folders scanned for projects, in sidebar order. Several are allowed (a team library and a local folder). */
+  rootPaths: string[];
   selectedProjectPath: string;
   /** Shared folder for team tasks (for example a synced SharePoint library). Empty = not configured. */
   teamTasksFolder: string;
@@ -188,6 +192,7 @@ const DISK_DEFAULTS: PersistedSettings = {
   maxTurns: 25,
   skills: [],
   lastProjectPath: '',
+  rootPaths: [],
   selectedProjectPath: '',
   teamTasksFolder: '',
   myName: '',
@@ -270,6 +275,9 @@ function loadDiskSettings(): PersistedSettings {
       deleteByPath(parsed, key.split('.'));
     }
     diskCached = migrateDiskV1(parsed);
+    // A file from before multiple roots has only lastProjectPath; it becomes the one root. A present
+    // rootPaths wins, even empty. The raw file is read for this because the defaults would hide a missing key.
+    diskCached.rootPaths = normalizeRoots(parsed.rootPaths, parsed.lastProjectPath);
     if (hadSecrets) {
       fs.writeFileSync(
         getSettingsPath(),

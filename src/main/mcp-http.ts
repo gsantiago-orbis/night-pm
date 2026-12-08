@@ -31,7 +31,7 @@ async function findAvailablePort(): Promise<number> {
 
 function createMcpServerInstance(
   getProjectPath: () => string | null,
-  getRootPath: () => string | null,
+  getRootPaths: () => string[],
   setActiveProject?: (p: string) => void,
   getTeamTasksDir?: () => string | null,
 ): McpServer {
@@ -40,7 +40,7 @@ function createMcpServerInstance(
   // Context resolved per tool call so project_set_active updates are visible to subsequent tools.
   const ctx = () => createMcpContext({
       projectPath: getProjectPath(),
-      scanRoot: getRootPath() ?? '',
+      scanRoots: getRootPaths(),
       setActiveProject,
       scanProjectTree,
       teamTasksDir: getTeamTasksDir?.() ?? null,
@@ -65,7 +65,7 @@ export interface McpHttpStatus {
 
 export async function startMcpHttpServer(
   getProjectPath: () => string | null,
-  getRootPath: () => string | null,
+  getRootPaths: () => string[],
   setActiveProject?: (p: string) => void,
   getTeamTasksDir?: () => string | null,
 ): Promise<McpHttpStatus> {
@@ -85,7 +85,7 @@ export async function startMcpHttpServer(
 
     if (req.method === 'GET' && url.pathname === '/sse') {
       const transport = new SSEServerTransport('/messages', res);
-      const mcpInst = createMcpServerInstance(getProjectPath, getRootPath, setActiveProject, getTeamTasksDir);
+      const mcpInst = createMcpServerInstance(getProjectPath, getRootPaths, setActiveProject, getTeamTasksDir);
       transports.set(transport.sessionId, transport);
       res.on('close', () => { transports.delete(transport.sessionId); });
       await mcpInst.connect(transport);

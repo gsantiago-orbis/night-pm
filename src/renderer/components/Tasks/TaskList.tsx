@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { STATUS_LABELS, TASK_PRIORITIES, TASK_STATUSES, isOverdue, type Task } from '../../../shared/tasks';
+import { DEFAULT_STATUSES, TASK_PRIORITIES, isOverdue, type StatusDef, type Task } from '../../../shared/tasks';
+import { statusDef, statusDot } from './status-style';
 import { sortTasks, type SortDir, type SortKey } from '../../../shared/task-views';
 import type { TaskFields } from '../../types';
 
@@ -17,7 +18,6 @@ const COLUMNS: Array<{ key: SortKey; label: string; width: string }> = [
   { key: 'priority', label: 'Priority', width: '6rem' },
 ];
 const GRID = `2rem ${COLUMNS.map((c) => c.width).join(' ')}`;
-const STATUS_DOT: Record<Task['status'], string> = { todo: 'bg-muted-foreground/50', doing: 'bg-primary', blocked: 'bg-tone-red', done: 'bg-tone-green' };
 const KEEP = '__keep__';
 
 const idOf = (t: Task) => `${t.scope}:${t.id}`;
@@ -26,6 +26,7 @@ interface TaskListProps {
   tasks: Task[];
   today: string;
   members: string[];
+  statuses?: readonly StatusDef[];
   onOpen: (task: Task) => void;
   /** Apply the same change to every selected task; resolves with how many failed. */
   onBulkChange: (tasks: Task[], change: TaskFields) => Promise<number>;
@@ -34,7 +35,7 @@ interface TaskListProps {
 }
 
 /** Every task in one table, sortable by any column, with checkboxes to change or archive several at once. */
-export function TaskList({ tasks, today, members, onOpen, onBulkChange, onBulkArchive }: TaskListProps) {
+export function TaskList({ tasks, today, members, statuses = DEFAULT_STATUSES, onOpen, onBulkChange, onBulkArchive }: TaskListProps) {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'due', dir: 'asc' });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [status, setStatus] = useState(KEEP);
@@ -92,7 +93,7 @@ export function TaskList({ tasks, today, members, onOpen, onBulkChange, onBulkAr
             <SelectTrigger aria-label="Set status" className="h-7 w-36 text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value={KEEP}>Status: keep</SelectItem>
-              {TASK_STATUSES.map((s) => <SelectItem key={s} value={s}>Status: {STATUS_LABELS[s]}</SelectItem>)}
+              {statuses.map((s) => <SelectItem key={s.id} value={s.id}>Status: {s.label}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={priority} onValueChange={setPriority}>
@@ -140,6 +141,8 @@ export function TaskList({ tasks, today, members, onOpen, onBulkChange, onBulkAr
         {rows.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No tasks match.</p>}
         {rows.map((task) => {
           const overdue = isOverdue(task, today);
+          const def = statusDef(statuses, task.status);
+          const dot = statusDot(def, true);
           return (
             <div key={idOf(task)} role="row" aria-selected={selected.has(idOf(task))} className={cn('grid items-center gap-2 border-b border-border/60 py-1.5', selected.has(idOf(task)) && 'bg-primary/5', task.status === 'done' && 'opacity-60')} style={{ gridTemplateColumns: GRID }}>
               <span role="cell"><input type="checkbox" aria-label={`Select ${task.title}`} checked={selected.has(idOf(task))} onChange={() => toggle(task)} /></span>
@@ -147,8 +150,8 @@ export function TaskList({ tasks, today, members, onOpen, onBulkChange, onBulkAr
                 <button type="button" onClick={() => onOpen(task)} className={cn('block w-full truncate text-left font-medium text-foreground hover:underline', task.status === 'done' && 'line-through')} title={task.title}>{task.title}</button>
               </span>
               <span role="cell" className="inline-flex items-center gap-1.5 text-xs">
-                <span className={cn('h-2 w-2 rounded-full', STATUS_DOT[task.status])} aria-hidden="true" />
-                {STATUS_LABELS[task.status]}
+                <span className={cn('h-2 w-2 rounded-full', dot.className)} style={dot.style} aria-hidden="true" />
+                {def.label}
               </span>
               <span role="cell" className="truncate text-xs text-muted-foreground">{task.assignee || 'Unassigned'}</span>
               <span role="cell" className={cn('inline-flex items-center gap-1 text-xs', overdue ? 'font-medium text-tone-red' : 'text-muted-foreground')}>

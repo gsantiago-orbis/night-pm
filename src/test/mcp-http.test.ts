@@ -30,7 +30,7 @@ describe('mcp-http', () => {
     });
 
     it('reports running and port after start', async () => {
-      await startMcpHttpServer(() => null, () => null);
+      await startMcpHttpServer(() => null, () => []);
       const status = getStatus();
       expect(status.running).toBe(true);
       expect(status.port).toBeGreaterThan(0);
@@ -38,7 +38,7 @@ describe('mcp-http', () => {
     });
 
     it('reports not running after stop', async () => {
-      await startMcpHttpServer(() => null, () => null);
+      await startMcpHttpServer(() => null, () => []);
       await stopMcpHttpServer();
       const status = getStatus();
       expect(status.running).toBe(false);
@@ -50,7 +50,7 @@ describe('mcp-http', () => {
 
   describe('startMcpHttpServer', () => {
     it('health endpoint returns 200 and JSON', async () => {
-      await startMcpHttpServer(() => null, () => null);
+      await startMcpHttpServer(() => null, () => []);
       const status = getStatus();
       const res = await fetch(`http://127.0.0.1:${status.port}/`);
       expect(res.status).toBe(200);
@@ -62,7 +62,7 @@ describe('mcp-http', () => {
     });
 
     it('root path returns same health payload', async () => {
-      await startMcpHttpServer(() => null, () => null);
+      await startMcpHttpServer(() => null, () => []);
       const status = getStatus();
       const res = await fetch(`http://127.0.0.1:${status.port}/health`);
       expect(res.status).toBe(200);
@@ -71,14 +71,14 @@ describe('mcp-http', () => {
     });
 
     it('unknown path returns 404', async () => {
-      await startMcpHttpServer(() => null, () => null);
+      await startMcpHttpServer(() => null, () => []);
       const status = getStatus();
       const res = await fetch(`http://127.0.0.1:${status.port}/unknown`);
       expect(res.status).toBe(404);
     });
 
     it('OPTIONS returns 204', async () => {
-      await startMcpHttpServer(() => null, () => null);
+      await startMcpHttpServer(() => null, () => []);
       const status = getStatus();
       const res = await fetch(`http://127.0.0.1:${status.port}/sse`, {
         method: 'OPTIONS',
@@ -87,9 +87,9 @@ describe('mcp-http', () => {
     });
 
     it('idempotent: second start returns same status', async () => {
-      await startMcpHttpServer(() => null, () => null);
+      await startMcpHttpServer(() => null, () => []);
       const first = getStatus();
-      await startMcpHttpServer(() => null, () => null);
+      await startMcpHttpServer(() => null, () => []);
       const second = getStatus();
       expect(second.running).toBe(true);
       expect(second.port).toBe(first.port);
@@ -106,13 +106,13 @@ describe('mcp-http', () => {
   describe('require project', () => {
     const ctxNoProject = createMcpContext({
       projectPath: null,
-      scanRoot: '',
+      scanRoots: [],
       setActiveProject: undefined,
       scanProjectTree,
     });
     const ctxEmptyProject = createMcpContext({
       projectPath: '',
-      scanRoot: '',
+      scanRoots: [],
       setActiveProject: undefined,
       scanProjectTree,
     });
@@ -168,7 +168,7 @@ describe('mcp-http', () => {
       };
       const ctx = createMcpContext({
         projectPath: null,
-        scanRoot: '',
+        scanRoots: [],
         setActiveProject,
         scanProjectTree,
       });
@@ -183,7 +183,7 @@ describe('mcp-http', () => {
     it('project_set_active returns error when setActiveProject is not provided', async () => {
       const ctx = createMcpContext({
         projectPath: null,
-        scanRoot: '',
+        scanRoots: [],
         setActiveProject: undefined,
         scanProjectTree,
       });

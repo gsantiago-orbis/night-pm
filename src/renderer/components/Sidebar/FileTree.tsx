@@ -15,7 +15,8 @@ import { useAppStore } from '../../store';
 import { cn } from '@/lib/utils';
 import { copyText } from '../../lib/clipboard';
 import { opensExternally } from '../../lib/file-types';
-import { dirname, isSameOrInside, joinPath, relativePath } from '../../lib/paths';
+import { dirname, isSameOrInside, joinPath } from '../../lib/paths';
+import { relativeToRoots } from '../../../shared/roots';
 import { revealLabel, trashLabel } from '../../lib/platform';
 import type { DirEntry } from '../../types';
 import { BRAND } from '../../../brand';
@@ -57,7 +58,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
   const activeFilePath = useAppStore((s) => s.activeFilePath);
   const selectedProjectPath = useAppStore((s) => s.selectedProjectPath);
   const setSelectedProject = useAppStore((s) => s.setSelectedProject);
-  const rootPath = useAppStore((s) => s.rootPath);
+  const rootPaths = useAppStore((s) => s.rootPaths);
 
   const isSelectedProject = entry.isDirectory && entry.path === selectedProjectPath;
 
@@ -152,7 +153,7 @@ function FileTreeItem({ entry, depth, onRefresh }: FileTreeItemProps) {
   }
 
   async function copyPath(relative: boolean) {
-    const ok = await copyText(relative ? relativePath(rootPath, entry.path) : entry.path);
+    const ok = await copyText(relative ? relativeToRoots(rootPaths, entry.path) : entry.path);
     setNotice(ok ? null : 'Could not copy to the clipboard.');
   }
 

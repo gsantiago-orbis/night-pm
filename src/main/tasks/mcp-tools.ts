@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { STATUS_LABELS, TASK_PRIORITIES, TASK_REPEATS, TASK_STATUSES, UNASSIGNED, groupByAssignee, memberKey, type Proposal, type Task } from '../../shared/tasks';
+import { TASK_PRIORITIES, TASK_REPEATS, UNASSIGNED, groupByAssignee, memberKey, type Proposal, type Task } from '../../shared/tasks';
 import { buildStatusReport, renderReportMarkdown } from '../../shared/report';
 import type { McpContext, McpTool, ToolResult } from '../tool-handlers';
 import { taskService } from './index';
@@ -28,7 +28,7 @@ const scopeSchema = z.enum(['project', 'team']).describe('project = this project
 const linkSchema = z.object({ url: z.string().describe('http, https or mailto URL'), title: z.string().optional() });
 const fields = {
   title: z.string().optional(),
-  status: z.enum(TASK_STATUSES).optional().describe(TASK_STATUSES.map((s) => `${s} (${STATUS_LABELS[s]})`).join(', ')),
+  status: z.string().optional().describe('Status id. Built in: todo (To do), doing (In progress), blocked, done. The team may define more in tasksConfig.json; An unknown id is rejected with the list of valid ids.'),
   assignee: z.string().optional().describe('Team member name; use task_members to reuse an existing spelling. Empty string unassigns.'),
   due: z.string().optional().describe('YYYY-MM-DD, or empty string to clear'),
   priority: z.enum([...TASK_PRIORITIES, '']).optional(),
@@ -53,7 +53,7 @@ export const taskTools: Record<string, McpTool> = {
     description: 'List tasks (one markdown file each) from the project and team folders. Read-only. Done tasks are left out unless includeDone is true.',
     skipProjectCheck: true,
     schema: {
-      status: z.enum(TASK_STATUSES).optional(),
+      status: z.string().optional().describe('Status id, for example todo, doing, blocked, done, or a custom one from tasksConfig.json'),
       assignee: z.string().optional().describe('Only this member (case-insensitive); "unassigned" for tasks without one'),
       tag: z.string().optional(),
       scope: scopeSchema.optional(),
