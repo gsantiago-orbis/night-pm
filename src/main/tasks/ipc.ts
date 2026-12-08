@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { CONFLICT_FIELDS, type TaskConflict } from '../../shared/conflict';
 import type { ApplyResult, Proposal, StatusDef, Task, TaskProblem } from '../../shared/tasks';
 import { getConfigInfo, getStatuses } from './config';
+import { TASKS_CONFIG_FILE, parseTasksConfig } from '../../shared/tasks';
 import { taskService } from './index';
 import { writeReportFile, type TaskDirs } from './task-store';
 
@@ -104,6 +105,27 @@ export function registerTaskIpc(getDirs: () => TaskDirs) {
     const dirs = getDirs();
     ensureWatchers(dirs);
     return { ...(await taskService.list(dirs)), conflicts: await taskService.listConflicts(dirs), dirs, statuses: getStatuses(), configWarnings: getConfigInfo().warnings };
+  });
+
+  ipcMain.handle('tasks:saveConfig', async (_event, raw: unknown) => {
+    const dirs = getDirs();
+    const list = typeof raw === 'object' && raw !== null && Array.isArray((raw as { statuses?: unknown }).statuses) ? (raw as { statuses: unknown[] }).statuses : null;
+    if (!list) return { ok: false, error: 'Invalid statuses.' };
+    // The same parser the board uses decides what is valid; nothing it would skip is written.
+    const parsed = parseTasksConfig(JSON.stringify({ statuses: list }));
+    if (parsed.warnings.length > 0) return { ok: false, error: parsed.warnings[0] };
+    const dir = dirs.team ?? dirs.project;
+    const file = getConfigInfo().source ?? (dir ? path.join(dir, TASKS_CONFIG_FILE) : null);
+    if (!file) return { ok: false, error: 'Open a project or set a team tasks folder first.' };
+    try {
+      await fsp.mkdir(path.dirname(file), { recursive: true });
+      await fsp.writeFile(file, `${JSON.stringify({ statuses: parsed.statuses }, null, 2)}\n`, 'utf8');
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not write the file.' };
+    }
+    getDirs(); // reload the status list from the file just written
+    broadcast();
+    return { ok: true, path: file };
   });
 
   ipcMain.handle('tasks:proposals', (): Proposal[] => taskService.listProposals());

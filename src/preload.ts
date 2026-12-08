@@ -97,6 +97,7 @@ contextBridge.exposeInMainWorld("appAPI", {
     listArchived: () => ipcRenderer.invoke("tasks:listArchived"),
     restore: (req: unknown) => ipcRenderer.invoke("tasks:restore", req),
     importTodos: () => ipcRenderer.invoke("tasks:importTodos"),
+    saveConfig: (config: unknown) => ipcRenderer.invoke("tasks:saveConfig", config),
     saveReport: (content: string, date: string) => ipcRenderer.invoke("tasks:saveReport", content, date),
     onChanged: (callback: () => void) => {
       const handler = () => callback();

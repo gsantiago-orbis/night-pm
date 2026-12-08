@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { Archive, DownloadSimple, FileText, Kanban, MagnifyingGlass, Plus, Tray, WarningCircle, X } from '@phosphor-icons/react';
+import { Archive, DownloadSimple, FileText, Kanban, MagnifyingGlass, Plus, Sliders, Tray, WarningCircle, X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,7 @@ import { UNASSIGNED, filterTasks, groupByAssignee, memberKey, parseIdentities, t
 import { ArchivedDialog } from './ArchivedDialog';
 import { ConflictDialog } from './ConflictDialog';
 import { ReportDialog } from './ReportDialog';
+import { StatusesDialog } from './StatusesDialog';
 import { ProposalsDialog } from './ProposalsDialog';
 import { TaskBoard, type GroupBy, type Move } from './TaskBoard';
 import { TaskCalendar } from './TaskCalendar';
@@ -44,6 +45,7 @@ export function TasksView({ onClose }: TasksViewProps) {
   // A notification can ask for the proposals list; it is shown until the user closes it.
   const showProposals = showProposalsClicked || proposalsRequested;
   const [showReport, setShowReport] = useState(false);
+  const [showStatuses, setShowStatuses] = useState(false);
   const [showConflicts, setShowConflicts] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
@@ -180,6 +182,9 @@ export function TasksView({ onClose }: TasksViewProps) {
           </Button>
           <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => setShowReport(true)}>
             <FileText size={14} /> Report
+          </Button>
+          <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" title="Rename, recolour and reorder the board columns" disabled={noFolders} onClick={() => setShowStatuses(true)}>
+            <Sliders size={14} /> Statuses
           </Button>
           <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" title="Tasks you deleted, with a way to restore them" disabled={noFolders} onClick={() => setShowArchived(true)}>
             <Archive size={14} /> Archived
@@ -381,6 +386,7 @@ export function TasksView({ onClose }: TasksViewProps) {
       )}
       {showArchived && <ArchivedDialog onClose={() => setShowArchived(false)} onRestored={(title) => setNotice(`Restored “${title}” to the board.`)} />}
       {showConflicts && <ConflictDialog conflicts={conflicts} onClose={() => setShowConflicts(false)} />}
+      {showStatuses && <StatusesDialog statuses={statuses} onClose={() => setShowStatuses(false)} onSaved={() => setNotice('Board statuses saved.')} />}
       {showReport && <ReportDialog tasks={tasks} canSave={scopes.project} onClose={() => setShowReport(false)} />}
       {showProposals && <ProposalsDialog proposals={proposals} onClose={() => { setShowProposals(false); useAppStore.getState().requestProposals(false); }} />}
     </div>
