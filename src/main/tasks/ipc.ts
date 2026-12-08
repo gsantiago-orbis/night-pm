@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { z } from 'zod';
 import { CONFLICT_FIELDS, type TaskConflict } from '../../shared/conflict';
 import type { ApplyResult, Proposal, StatusDef, Task, TaskProblem } from '../../shared/tasks';
-import { getConfigInfo, getStatuses } from './config';
+import { defaultConfigFile, getConfigInfo, getStatuses } from './config';
 import { TASKS_CONFIG_FILE, parseTasksConfig } from '../../shared/tasks';
 import { taskService } from './index';
 import { writeReportFile, type TaskDirs } from './task-store';
@@ -73,17 +73,22 @@ function broadcast() {
 
 /** Tell the board when files change on disk: a teammate's edit arriving through a synced folder, or an agent's apply. */
 function ensureWatchers(dirs: TaskDirs) {
-  const wanted = new Set([dirs.project, dirs.team].filter((d): d is string => !!d));
+  // The project root is watched only for tasksConfig.json; the task folders for everything.
+  const root = dirs.project ? path.dirname(dirs.project) : null;
+  const wanted = new Map<string, boolean>();
+  for (const d of [dirs.project, dirs.team]) if (d) wanted.set(d, false);
+  if (root && !wanted.has(root)) wanted.set(root, true);
   for (const [dir, watcher] of watchers) {
     if (!wanted.has(dir)) {
       watcher.close();
       watchers.delete(dir);
     }
   }
-  for (const dir of wanted) {
+  for (const [dir, onlyConfig] of wanted) {
     if (watchers.has(dir)) continue;
     try {
-      const watcher = fs.watch(dir, () => {
+      const watcher = fs.watch(dir, (_event, file) => {
+        if (onlyConfig && file !== TASKS_CONFIG_FILE) return;
         if (debounce) clearTimeout(debounce);
         debounce = setTimeout(broadcast, 300);
       });
@@ -114,8 +119,7 @@ export function registerTaskIpc(getDirs: () => TaskDirs) {
     // The same parser the board uses decides what is valid; nothing it would skip is written.
     const parsed = parseTasksConfig(JSON.stringify({ statuses: list }));
     if (parsed.warnings.length > 0) return { ok: false, error: parsed.warnings[0] };
-    const dir = dirs.team ?? dirs.project;
-    const file = getConfigInfo().source ?? (dir ? path.join(dir, TASKS_CONFIG_FILE) : null);
+    const file = getConfigInfo().source ?? defaultConfigFile(dirs);
     if (!file) return { ok: false, error: 'Open a project or set a team tasks folder first.' };
     try {
       await fsp.mkdir(path.dirname(file), { recursive: true });

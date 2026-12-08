@@ -225,7 +225,7 @@ If port 7877 is in use, the server picks the next available port. Check Settings
 
 ## Task board configuration (`tasksConfig.json`)
 
-Put a `tasksConfig.json` in the shared team tasks folder, or in `<project>/tasks` if you have no team folder (the team folder wins). The board reloads when the file changes. It currently configures one thing: the Kanban statuses and their colours.
+Put a `tasksConfig.json` in the root of the project (next to `project.fpm`, not inside `tasks/`), or in the shared team tasks folder (the team folder wins). The **Statuses** button on the Tasks board edits and saves it. The board reloads when the file changes. It currently configures one thing: the Kanban statuses and their colours.
 
 ```json
 {

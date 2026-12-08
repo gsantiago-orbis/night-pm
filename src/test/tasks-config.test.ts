@@ -70,17 +70,28 @@ describe('parseTasksConfig', () => {
 
 describe('tasksConfig.json on disk', () => {
   const write = (dir: string, statuses: unknown) => fs.writeFileSync(path.join(dir, 'tasksConfig.json'), JSON.stringify({ statuses }));
+  /** `<root>/tasks`, which is what resolveTaskDirs gives for a project at <root>. */
+  const tasksOf = (root: string) => path.join(root, 'tasks');
 
-  it('is read from the team folder first, then the project tasks folder', () => {
+  it('is read from the team folder first, then the project root', () => {
     const team = tmp();
-    const project = tmp();
-    write(project, [{ id: 'p-only' }]);
+    const root = tmp();
+    const project = tasksOf(root);
+    write(root, [{ id: 'p-only' }]);
     refreshStatuses({ project, team });
     expect(getStatusIds()).toEqual(['todo', 'p-only', 'done']);
     write(team, [{ id: 'team-only' }]);
     refreshStatuses({ project, team });
     expect(getStatusIds()).toEqual(['todo', 'team-only', 'done']);
     expect(getConfigInfo().source).toBe(path.join(team, 'tasksConfig.json'));
+  });
+
+  it('ignores a file inside the project tasks folder', () => {
+    const root = tmp();
+    fs.mkdirSync(tasksOf(root));
+    write(tasksOf(root), [{ id: 'nested' }]);
+    refreshStatuses({ project: tasksOf(root), team: null });
+    expect(getStatusIds()).toEqual(['todo', 'doing', 'blocked', 'done']);
   });
 
   it('is reloaded by resolveTaskDirs, and edits apply without a restart', () => {
