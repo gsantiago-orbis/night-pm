@@ -57,7 +57,7 @@ export function createMainWindow(opts: { hidden?: boolean } = {}) {
     show: !opts.hidden,
     ...(icon ? { icon } : {}),
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
+      preload: path.join(__dirname, "preload.cjs"),
     },
   });
 
@@ -117,7 +117,7 @@ export function createThoughtsWindow() {
     hasShadow: true,
     focusable: true,
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
+      preload: path.join(__dirname, "preload.cjs"),
     },
   });
 
