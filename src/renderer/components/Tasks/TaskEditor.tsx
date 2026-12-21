@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ArrowLeft } from '@phosphor-icons/react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { DEFAULT_STATUSES, TASK_PRIORITIES, TASK_REPEATS, relationProblem, type StatusDef, type Task, type TaskPriority, type TaskRepeat, type TaskScope, type TaskStatus } from '../../../shared/tasks';
 import { LinksField, useLinksDraft } from './LinksField';
+import { MentionTextarea } from './MentionTextarea';
+import { MentionText } from './MentionText';
+import { displayActor, rosterOf } from '../../../shared/inbox';
 
 export interface NewTaskDefaults {
   scope: TaskScope;
@@ -25,6 +27,8 @@ interface TaskEditorProps {
   allTasks?: Task[];
   /** The user's own name, recorded on comments they add. */
   myName?: string;
+  /** Open at this comment (its `at`), scrolled into view and highlighted: the one an inbox item is about. */
+  focusComment?: string;
   /** Folders that exist, so a new task can only go somewhere real. */
   scopes: { project: boolean; team: boolean };
   onClose: () => void;
@@ -38,10 +42,12 @@ function parseTags(text: string): string[] {
   return [...new Set(text.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean))];
 }
 
-export function TaskEditor({ task, defaults, members, statuses = DEFAULT_STATUSES, allTasks = [], myName = '', scopes, onClose }: TaskEditorProps) {
+export function TaskEditor({ task, defaults, members, statuses = DEFAULT_STATUSES, allTasks = [], myName = '', focusComment, scopes, onClose }: TaskEditorProps) {
   const [title, setTitle] = useState(task?.title ?? '');
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? defaults?.status ?? 'todo');
   const [assignee, setAssignee] = useState(task?.assignee ?? defaults?.assignee ?? '');
+  // A new task is created by the user unless they name someone else; an existing task keeps what it has.
+  const [createdBy, setCreatedBy] = useState(task ? task.createdBy : (myName.split(/[,;\n]/)[0] ?? '').trim());
   const [due, setDue] = useState(task?.due ? task.due.slice(0, 10) : '');
   const [priority, setPriority] = useState<TaskPriority | ''>(task?.priority ?? '');
   const [tags, setTags] = useState((task?.tags ?? []).join(', '));
@@ -51,6 +57,13 @@ export function TaskEditor({ task, defaults, members, statuses = DEFAULT_STATUSE
   const [parent, setParent] = useState(task?.parent ?? '');
   const [blockedBy, setBlockedBy] = useState<string[]>(task?.blockedBy ?? []);
   const [comment, setComment] = useState('');
+  // Everyone the board knows, for @mention suggestions: assignees, creators, comment authors and the user.
+  const myNames = useMemo(() => myName.split(/[,;\n]/).map((n) => n.trim()).filter(Boolean), [myName]);
+  const people = useMemo(() => rosterOf(allTasks, [...members, ...myNames]), [allTasks, members, myNames]);
+  const focusRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (focusComment) focusRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [focusComment]);
   const linksDraft = useLinksDraft(task?.links ?? []);
   const [scope, setScope] = useState<TaskScope>(task?.scope ?? defaults?.scope ?? (scopes.project ? 'project' : 'team'));
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +89,7 @@ export function TaskEditor({ task, defaults, members, statuses = DEFAULT_STATUSE
         scope,
         id: task?.id,
         expectedHash: task?.hash,
-        fields: { title: title.trim(), status, assignee: assignee.trim(), due, priority, tags: parseTags(tags), links: finalLinks, body, remind, repeat, parent, blockedBy,
+        fields: { title: title.trim(), status, assignee: assignee.trim(), createdBy: createdBy.trim(), due, priority, tags: parseTags(tags), links: finalLinks, body, remind, repeat, parent, blockedBy,
           ...(task && comment.trim() ? { addComment: comment.trim(), commentBy: myName.trim() || 'me' } : {}),
         },
       });
@@ -132,7 +145,7 @@ export function TaskEditor({ task, defaults, members, statuses = DEFAULT_STATUSE
 
               <div className="space-y-1.5">
                 <Label htmlFor="task-body">Notes <span className="font-normal text-muted-foreground">(markdown)</span></Label>
-                <Textarea id="task-body" value={body} onChange={(e) => setBody(e.target.value)} rows={14} className="min-h-72 resize-y text-sm leading-relaxed" />
+                <MentionTextarea id="task-body" value={body} onValueChange={setBody} people={people} rows={14} className="min-h-72 resize-y text-sm leading-relaxed" />
               </div>
 
               <LinksField draft={linksDraft} />
@@ -142,16 +155,19 @@ export function TaskEditor({ task, defaults, members, statuses = DEFAULT_STATUSE
                   <Label htmlFor="task-comment">Comments</Label>
                   {task.comments.length > 0 && (
                     <ul className="max-h-64 space-y-2 overflow-y-auto rounded-md border border-border p-3 text-sm">
-                      {task.comments.map((c, i) => (
-                        <li key={`${c.at}-${i}`}>
-                          <span className="font-medium text-foreground">{c.by || 'someone'}</span>
-                          <span className="text-muted-foreground"> · {c.at.slice(0, 16).replace('T', ' ')}</span>
-                          <p className="whitespace-pre-wrap break-words text-foreground">{c.text}</p>
-                        </li>
-                      ))}
+                      {task.comments.map((c, i) => {
+                        const focused = !!focusComment && c.at === focusComment;
+                        return (
+                          <li key={`${c.at}-${i}`} ref={focused ? focusRef : undefined} aria-current={focused ? 'true' : undefined} className={cn(focused && '-mx-1.5 rounded-md bg-primary/10 px-1.5 py-1 ring-1 ring-primary/40')}>
+                            <span className="font-medium text-foreground">{displayActor(c.by || 'someone')}</span>
+                            <span className="text-muted-foreground"> · {c.at.slice(0, 16).replace('T', ' ')}</span>
+                            <p className="whitespace-pre-wrap break-words text-foreground"><MentionText text={c.text} people={people} me={myNames} /></p>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
-                  <Textarea id="task-comment" value={comment} onChange={(e) => setComment(e.target.value)} rows={3} placeholder="Add a comment (saved with the task)" />
+                  <MentionTextarea id="task-comment" value={comment} onValueChange={setComment} people={people} rows={3} placeholder="Add a comment (saved with the task). Type @ to mention someone." />
                 </section>
               )}
             </div>
@@ -181,6 +197,11 @@ export function TaskEditor({ task, defaults, members, statuses = DEFAULT_STATUSE
                 <Label htmlFor="task-assignee">Assignee</Label>
                 <Input id="task-assignee" value={assignee} onChange={(e) => setAssignee(e.target.value)} list="task-members" placeholder="Unassigned" />
                 <datalist id="task-members">{members.map((m) => <option key={m} value={m} />)}</datalist>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="task-created-by">Created by</Label>
+                <Input id="task-created-by" value={createdBy} onChange={(e) => setCreatedBy(e.target.value)} list="task-members" placeholder={task ? 'Not recorded' : 'You'} />
               </div>
 
               <div className="space-y-1.5">

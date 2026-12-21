@@ -6,6 +6,9 @@ interface AppState {
   /** Set when a notification asked for the proposals list; the Tasks view opens it and clears this. */
   proposalsRequested: boolean;
   requestProposals: (requested: boolean) => void;
+  /** A notification, the sidebar or the shortcut asked for the inbox; the Tasks board shows it until closed. */
+  inboxRequested: boolean;
+  requestInbox: (requested: boolean) => void;
   /** The folders scanned for projects, in sidebar order. Each is a root; there can be several. */
   rootPaths: string[];
   selectedProjectPath: string | null;
@@ -67,6 +70,8 @@ function closeWhere(
 export const useAppStore = create<AppState>((set, get) => ({
   proposalsRequested: false,
   requestProposals: (requested) => set({ proposalsRequested: requested }),
+  inboxRequested: false,
+  requestInbox: (requested) => set({ inboxRequested: requested }),
   rootPaths: [],
   selectedProjectPath: null,
   projectPaths: [],

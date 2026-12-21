@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
-import { FolderOpen, FolderPlus, Plus, ArrowsClockwise, GearSix, Crosshair, Terminal, CalendarBlank, CheckSquare, Kanban, Lightning, Sun, Moon, X } from '@phosphor-icons/react';
+import { FolderOpen, FolderPlus, Plus, ArrowsClockwise, GearSix, Crosshair, Terminal, CalendarBlank, CheckSquare, Kanban, At, Lightning, Sun, Moon, X } from '@phosphor-icons/react';
 import { useProposalCount } from '../Tasks/useTasks';
+import { useInbox } from '../Tasks/useInbox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -17,11 +18,13 @@ interface SidebarProps {
   onOpenAllCalendars: () => void;
   onOpenAllTodos: () => void;
   onOpenTasks?: () => void;
+  onOpenInbox?: () => void;
   onOpenAllThoughts: () => void;
 }
 
-export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onOpenAllTodos, onOpenTasks, onOpenAllThoughts }: SidebarProps) {
+export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onOpenAllTodos, onOpenTasks, onOpenInbox, onOpenAllThoughts }: SidebarProps) {
   const pendingProposals = useProposalCount();
+  const { unread: unreadInbox } = useInbox();
   const rootPaths = useAppStore((s) => s.rootPaths);
   const setRootPaths = useAppStore((s) => s.setRootPaths);
   const selectedProjectPath = useAppStore((s) => s.selectedProjectPath);
@@ -174,6 +177,14 @@ export function Sidebar({ onOpenSettings, onOpenConsole, onOpenAllCalendars, onO
             {pendingProposals > 0 && (
               <span className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[9px] font-semibold text-primary-foreground" aria-label={`${pendingProposals} waiting`}>{pendingProposals}</span>
             )}
+        {onOpenInbox && (
+          <Button variant="ghost" size="icon" className="relative h-6 w-6" onClick={onOpenInbox} title={unreadInbox > 0 ? `Inbox (${unreadInbox} unread) · ⌘⇧M` : 'Inbox · ⌘⇧M'} aria-label="Inbox">
+            <At size={14} />
+            {unreadInbox > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-tone-red px-0.5 text-[9px] font-semibold text-white" aria-label={`${unreadInbox} unread`}>{unreadInbox > 99 ? '99+' : unreadInbox}</span>
+            )}
+          </Button>
+        )}
           </Button>
         )}
         <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onOpenAllThoughts} title="All Thoughts">

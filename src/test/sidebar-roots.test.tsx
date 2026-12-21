@@ -31,6 +31,7 @@ const api = {
   app: { setActiveProject: vi.fn(async () => true), onActiveProjectChanged: vi.fn(() => () => undefined) },
   project: { scaffold: vi.fn(async (parent: string, name: string) => `${parent}/${name}`) },
   tasks: { proposals: vi.fn(async () => []), onChanged: vi.fn(() => () => undefined) },
+  inbox: { list: vi.fn(async () => ({ items: [], hasIdentity: true })), onChanged: vi.fn(() => () => undefined) },
 };
 
 function launch(saved: { rootPaths: string[]; selectedProjectPath?: string }) {

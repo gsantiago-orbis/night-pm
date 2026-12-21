@@ -1,5 +1,6 @@
 import type { Picks, TaskConflict } from '../shared/conflict';
 import type { ApplyResult, Proposal, StatusDef, Task, TaskLink, TaskProblem, TaskScope } from '../shared/tasks';
+import type { InboxItem } from '../shared/inbox';
 export interface DirEntry {
   name: string;
   path: string;
@@ -256,7 +257,7 @@ export interface TasksAPI {
 }
 
 export interface TaskFields {
-  title?: string; status?: string; assignee?: string; due?: string; priority?: string;
+  title?: string; status?: string; assignee?: string; createdBy?: string; due?: string; priority?: string;
   tags?: string[]; links?: TaskLink[]; addLinks?: TaskLink[]; removeLinks?: string[]; body?: string;
   remind?: string; repeat?: string; parent?: string; blockedBy?: string[]; rank?: number | null;
   addComment?: string; commentBy?: string;
@@ -264,8 +265,24 @@ export interface TaskFields {
 export interface TaskSaveRequest { scope: TaskScope; id?: string; expectedHash?: string; fields: TaskFields }
 export interface TaskDeleteRequest { scope: TaskScope; id: string; expectedHash?: string }
 
+/** Which inbox event, for marking it read or unread. */
+export interface InboxRef { id: string; scope: TaskScope; recipient: string }
+
+export interface InboxAPI {
+  /** The user's mentions and new links on their tasks, newest first. `hasIdentity` is false when "My name" is empty. */
+  list: () => Promise<{ items: InboxItem[]; hasIdentity: boolean }>;
+  markRead: (refs: InboxRef[]) => Promise<{ ok: true } | { ok: false; error: string }>;
+  markUnread: (refs: InboxRef[]) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Take items out of the inbox list (they count as read); unarchive brings them back. */
+  archive: (refs: InboxRef[]) => Promise<{ ok: true } | { ok: false; error: string }>;
+  unarchive: (refs: InboxRef[]) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Fires when an inbox changes (a new event, or read state from another device). Returns an unsubscribe function. */
+  onChanged: (callback: () => void) => () => void;
+}
+
 export interface AppAPI {
   tasks: TasksAPI;
+  inbox: InboxAPI;
   app: {
     /** Resolves true when accepted; false when the path is not a project folder (BRAND.projectFile missing). */
     setActiveProject: (projectPath: string) => Promise<boolean>;

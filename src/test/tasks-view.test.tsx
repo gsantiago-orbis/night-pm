@@ -41,6 +41,14 @@ const api = {
 };
 
 const settings = { get: vi.fn(), set: vi.fn(async () => undefined) };
+const inbox = {
+  list: vi.fn(async (): Promise<{ items: unknown[]; hasIdentity: boolean }> => ({ items: [], hasIdentity: true })),
+  markRead: vi.fn(async () => ({ ok: true })),
+  markUnread: vi.fn(async () => ({ ok: true })),
+  archive: vi.fn(async () => ({ ok: true })),
+  unarchive: vi.fn(async () => ({ ok: true })),
+  onChanged: vi.fn(() => () => undefined),
+};
 
 function setup(opts: { conflicts?: TaskConflict[]; tasks?: Task[]; proposals?: Proposal[]; dirs?: { project: string | null; team: string | null }; problems?: Array<{ file: string; scope: 'project' | 'team'; error: string }> } = {}) {
   api.list.mockResolvedValue({ conflicts: opts.conflicts ?? [], tasks: opts.tasks ?? TASKS, problems: opts.problems ?? [], dirs: opts.dirs ?? { project: '/p/tasks', team: '/team' } });
@@ -56,7 +64,8 @@ beforeEach(() => {
   api.delete.mockResolvedValue({ ok: true });
   api.apply.mockResolvedValue({ ok: true, commit: { status: 'committed', sha: 'abc1234' } });
   settings.get.mockResolvedValue({ myName: 'ana' });
-  (window as unknown as { appAPI: unknown }).appAPI = { tasks: api, settings };
+  inbox.list.mockResolvedValue({ items: [], hasIdentity: true });
+  (window as unknown as { appAPI: unknown }).appAPI = { tasks: api, settings, inbox };
 });
 afterEach(cleanup);
 
@@ -286,9 +295,26 @@ describe('proposals inbox', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Change')).toBeTruthy();
     expect(within(dialog).getByText('New task')).toBeTruthy();
-    expect(within(dialog).getAllByText(/claude-code/).length).toBe(2);
+    expect(within(dialog).getAllByText(/Claude Code/).length).toBe(2);
     expect(within(dialog).getByText('doing')).toBeTruthy();
     expect(within(dialog).getByText('done')).toBeTruthy();
+  });
+  it('groups proposals from one bulk request, collapsed, with one apply for the group', async () => {
+    setup({ proposals: [
+      proposal({ id: 'p-a', batch: 'b-1', title: 'First' }),
+      proposal({ id: 'p-b', batch: 'b-1', title: 'Second', taskId: 'y', file: 'y.md' }),
+      proposal({ id: 'p-c', title: 'Alone', taskId: 'z', file: 'z.md' }),
+    ] });
+    fireEvent.click(await screen.findByRole('button', { name: /Proposals/ }));
+    const dialog = await screen.findByRole('dialog');
+    const group = within(dialog).getByLabelText('2 changes from one request');
+    expect(within(group).getByText('First')).toBeTruthy();
+    expect(within(group).queryByText('doing')).toBeNull();
+    fireEvent.click(within(group).getByRole('button', { name: 'Show details' }));
+    expect(within(group).getAllByText('doing').length).toBe(2);
+    fireEvent.click(within(group).getByRole('button', { name: /Apply these 2/ }));
+    await waitFor(() => expect(api.apply).toHaveBeenCalledTimes(2));
+    expect(api.apply.mock.calls.map((c: unknown[]) => c[0])).toEqual(['p-a', 'p-b']);
   });
   it('shows when a proposal expires', async () => {
     setup({ proposals: [proposal({})] });
@@ -745,5 +771,33 @@ describe('word-level changes', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Resolve…' }));
     const diffs = await screen.findByRole('group', { name: 'Differences' });
     expect([...diffs.querySelectorAll('span[class*="/25"]')].map((s) => s.textContent)).toEqual(['Friday', 'Monday']);
+  });
+});
+
+describe('inbox', () => {
+  const mention = (over: Record<string, unknown> = {}) => ({
+    v: 1, id: 'a'.repeat(32), kind: 'mention', recipient: 'ana', by: 'Ben', at: '2026-03-01T09:00:00.000Z',
+    taskId: TASKS[0].id, taskTitle: TASKS[0].title, taskFile: TASKS[0].file, scope: TASKS[0].scope, where: 'comment', excerpt: '@ana can you look?', read: false, ...over,
+  });
+
+  it('shows the unread count, and opening an item marks it read and opens its task', async () => {
+    inbox.list.mockResolvedValue({ items: [mention(), mention({ id: 'b'.repeat(32), read: true, excerpt: 'older' })], hasIdentity: true });
+    setup();
+    const button = await screen.findByRole('button', { name: /Inbox/ });
+    await waitFor(() => expect(within(button).getByLabelText('1 unread')).toBeTruthy());
+    fireEvent.click(button);
+    const dialog = await screen.findByRole('dialog', { name: 'Inbox' });
+    expect(within(dialog).getByText('Ben mentioned you in a comment')).toBeTruthy();
+    expect(within(dialog).queryByText('older')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: TASKS[0].title }));
+    await waitFor(() => expect(inbox.markRead).toHaveBeenCalledWith([{ id: 'a'.repeat(32), scope: TASKS[0].scope, recipient: 'ana' }]));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Inbox' })).toBeNull());
+  });
+
+  it('asks for a name when none is set', async () => {
+    inbox.list.mockResolvedValue({ items: [], hasIdentity: false });
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Inbox/ }));
+    expect(await screen.findByText(/to see your inbox/)).toBeTruthy();
   });
 });

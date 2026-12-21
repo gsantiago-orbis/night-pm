@@ -34,8 +34,26 @@ export function AppLayout() {
 
   useEffect(() => window.appAPI.tasks.onOpen((target) => {
     if (target === 'proposals') useAppStore.getState().requestProposals(true);
+    if (target === 'inbox') useAppStore.getState().requestInbox(true);
     setOverlayPanel('tasks');
   }), []);
+
+  // ⌘⇧M (Ctrl+Shift+M): open the inbox from anywhere in the app.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        openInbox();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  function openInbox() {
+    useAppStore.getState().requestInbox(true);
+    setOverlayPanel('tasks');
+  }
 
   useEffect(() => {
     (async () => {
@@ -74,6 +92,7 @@ export function AppLayout() {
               onOpenAllCalendars={() => openPanel('all-calendars')}
               onOpenAllTodos={() => openPanel('all-todos')}
               onOpenTasks={() => openPanel('tasks')}
+              onOpenInbox={openInbox}
               onOpenAllThoughts={() => openPanel('all-thoughts')}
             />
           </Allotment.Pane>

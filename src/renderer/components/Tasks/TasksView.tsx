@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { Archive, DownloadSimple, FileText, Kanban, MagnifyingGlass, Plus, Sliders, Tray, WarningCircle, X } from '@phosphor-icons/react';
+import { Archive, At, DownloadSimple, FileText, Kanban, MagnifyingGlass, Plus, Sliders, Tray, WarningCircle, X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -14,6 +14,9 @@ import { ConflictDialog } from './ConflictDialog';
 import { ReportDialog } from './ReportDialog';
 import { StatusesDialog } from './StatusesDialog';
 import { ProposalsDialog } from './ProposalsDialog';
+import { InboxDialog } from './InboxDialog';
+import { useInbox } from './useInbox';
+import { rosterOf } from '../../../shared/inbox';
 import { TaskBoard, type GroupBy, type Move } from './TaskBoard';
 import { TaskCalendar } from './TaskCalendar';
 import { TaskList } from './TaskList';
@@ -26,7 +29,7 @@ interface TasksViewProps {
 
 const ALL = '__all__';
 
-type Editing = { task: Task } | { defaults: NewTaskDefaults } | null;
+type Editing = { task: Task; focusComment?: string } | { defaults: NewTaskDefaults } | null;
 
 /** The Tasks board: every task from the project and the shared team folder, grouped by status or by team member. */
 export function TasksView({ onClose }: TasksViewProps) {
@@ -45,6 +48,11 @@ export function TasksView({ onClose }: TasksViewProps) {
   // A notification can ask for the proposals list; it is shown until the user closes it.
   const showProposals = showProposalsClicked || proposalsRequested;
   const [showReport, setShowReport] = useState(false);
+  const inbox = useInbox();
+  const inboxRequested = useAppStore((st) => st.inboxRequested);
+  const [showInboxClicked, setShowInbox] = useState(false);
+  // The sidebar, the shortcut or a notification can ask for the inbox; it stays open until closed.
+  const showInbox = showInboxClicked || inboxRequested;
   const [showStatuses, setShowStatuses] = useState(false);
   const [showConflicts, setShowConflicts] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
@@ -64,6 +72,8 @@ export function TasksView({ onClose }: TasksViewProps) {
     return () => { alive = false; };
   }, []);
   const identities = useMemo(() => parseIdentities(myName), [myName]);
+  const identityNames = useMemo(() => myName.split(/[,;\n]/).map((n) => n.trim()).filter(Boolean), [myName]);
+  const people = useMemo(() => rosterOf(tasks, identityNames), [tasks, identityNames]);
 
   const scopes = { project: dirs.project !== null, team: dirs.team !== null };
   const members = useMemo(() => groupByAssignee(tasks, { includeDone: true }).map((c) => c.assignee).filter((a) => a !== UNASSIGNED), [tasks]);
@@ -175,6 +185,11 @@ export function TasksView({ onClose }: TasksViewProps) {
         <span className="text-xs text-muted-foreground">{openCount} open</span>
 
         <div className="ml-auto flex items-center gap-2">
+          <Button variant={inbox.unread > 0 ? 'default' : 'outline'} size="sm" className="h-7 gap-1.5 text-xs" title="Where you were @mentioned, and links added to your tasks" onClick={() => setShowInbox(true)}>
+            <At size={14} />
+            Inbox
+            {inbox.unread > 0 && <span className="rounded-full bg-primary-foreground/25 px-1.5 text-[10px]" aria-label={`${inbox.unread} unread`}>{inbox.unread}</span>}
+          </Button>
           <Button variant={proposals.length > 0 ? 'default' : 'outline'} size="sm" className="h-7 gap-1.5 text-xs" onClick={() => setShowProposals(true)}>
             <Tray size={14} />
             Proposals
@@ -361,6 +376,7 @@ export function TasksView({ onClose }: TasksViewProps) {
         <TaskEditor
           key={'task' in editing ? `${editing.task.scope}:${editing.task.id}:${editing.task.hash}` : 'new'}
           task={'task' in editing ? editing.task : undefined}
+          focusComment={'task' in editing ? editing.focusComment : undefined}
           defaults={'defaults' in editing ? editing.defaults : undefined}
           members={members}
           statuses={statuses}
@@ -388,6 +404,22 @@ export function TasksView({ onClose }: TasksViewProps) {
       {showConflicts && <ConflictDialog conflicts={conflicts} onClose={() => setShowConflicts(false)} />}
       {showStatuses && <StatusesDialog statuses={statuses} onClose={() => setShowStatuses(false)} onSaved={() => setNotice('Board statuses saved.')} />}
       {showReport && <ReportDialog tasks={tasks} canSave={scopes.project} onClose={() => setShowReport(false)} />}
+      {showInbox && (
+        <InboxDialog
+          items={inbox.items}
+          hasIdentity={inbox.hasIdentity}
+          people={people}
+          me={identityNames}
+          onClose={() => { setShowInbox(false); useAppStore.getState().requestInbox(false); }}
+          onOpenTask={(item) => {
+            const task = tasks.find((t) => t.id === item.taskId && t.scope === item.scope);
+            if (!task) { setNotice(`"${item.taskTitle}" is no longer on the board (it may have been archived).`); return; }
+            setShowInbox(false);
+            useAppStore.getState().requestInbox(false);
+            setEditing({ task, focusComment: item.commentAt });
+          }}
+        />
+      )}
       {showProposals && <ProposalsDialog proposals={proposals} onClose={() => { setShowProposals(false); useAppStore.getState().requestProposals(false); }} />}
     </div>
   );

@@ -7,6 +7,23 @@ import { cn } from '@/lib/utils';
 import type { ApplyResult, Proposal } from '../../../shared/tasks';
 import { wordDiff } from '../../../shared/word-diff';
 import { DiffText } from './DiffText';
+import { displayActor } from '../../../shared/inbox';
+
+/** Proposals in order, with those made by one bulk call together in one group. */
+export function groupProposals(proposals: Proposal[]): Array<{ batch?: string; items: Proposal[] }> {
+  const groups: Array<{ batch?: string; items: Proposal[] }> = [];
+  const byBatch = new Map<string, { batch?: string; items: Proposal[] }>();
+  for (const p of proposals) {
+    if (!p.batch) { groups.push({ items: [p] }); continue; }
+    const g = byBatch.get(p.batch);
+    if (g) { g.items.push(p); continue; }
+    const fresh = { batch: p.batch, items: [p] };
+    byBatch.set(p.batch, fresh);
+    groups.push(fresh);
+  }
+  // A batch with one proposal left (the rest applied) is shown like any other proposal.
+  return groups.map((g) => (g.batch && g.items.length < 2 ? { items: g.items } : g));
+}
 
 const KIND: Record<Proposal['kind'], { label: string; tone: string }> = {
   create: { label: 'New task', tone: 'bg-tone-green/15 text-tone-green' },
@@ -135,6 +152,54 @@ export function ProposalsDialog({ proposals, onClose }: ProposalsDialogProps) {
     }
   }
 
+  const [openBatches, setOpenBatches] = useState<Set<string>>(new Set());
+  function toggleOpen(batch: string) {
+    setOpenBatches((prev) => {
+      const next = new Set(prev);
+      if (next.has(batch)) next.delete(batch); else next.add(batch);
+      return next;
+    });
+  }
+
+  function renderOne(proposal: Proposal) {
+    return (
+              <li key={proposal.id} className="space-y-3 rounded-lg border border-border p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  {bulkable.length > 1 && proposal.kind !== 'delete' && (
+                    <input type="checkbox" aria-label={`Select ${proposal.title}`} checked={selected.has(proposal.id)} disabled={working} onChange={() => toggle(proposal.id)} />
+                  )}
+                  <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', KIND[proposal.kind].tone)}>{KIND[proposal.kind].label}</span>
+                  <span className="min-w-0 break-words text-base font-medium text-foreground">{proposal.title}</span>
+                  <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <Robot size={12} /> {displayActor(proposal.proposedBy)} · {formatDistanceToNow(parseISO(proposal.createdAt), { addSuffix: true })} · expires in {formatDistanceToNow(parseISO(proposal.expiresAt))}
+                    {proposal.scope === 'team' && <span className="ml-1 rounded bg-secondary px-1 uppercase">Team</span>}
+                  </span>
+                </div>
+
+                <p className="text-[11px] text-muted-foreground">In {projectOf(proposal)}</p>
+
+                <Changes proposal={proposal} />
+
+                {confirmingDelete === proposal.id ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-md bg-tone-red/10 px-3 py-2 text-xs">
+                    <span className="flex-1 text-foreground">This moves “{proposal.title}” to the project’s .archive folder. Delete it?</span>
+                    <Button variant="ghost" size="sm" onClick={() => setConfirmingDelete(null)}>Keep it</Button>
+                    <Button variant="destructive" size="sm" disabled={working} onClick={() => void apply(proposal)}>Archive task</Button>
+                  </div>
+                ) : (
+                  <div className="flex justify-end gap-2">
+                    <Button variant="ghost" size="sm" disabled={working} onClick={() => void window.appAPI.tasks.reject(proposal.id)}>Reject</Button>
+                    {proposal.kind === 'delete' ? (
+                      <Button variant="destructive" size="sm" onClick={() => setConfirmingDelete(proposal.id)}>Review delete…</Button>
+                    ) : (
+                      <Button size="sm" disabled={working} onClick={() => void apply(proposal)}><Check size={13} /> Apply</Button>
+                    )}
+                  </div>
+                )}
+              </li>
+    );
+  }
+
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[92vh] w-[calc(100vw-4rem)] overflow-y-auto sm:max-w-5xl [&>*]:min-w-0">
@@ -195,42 +260,26 @@ export function ProposalsDialog({ proposals, onClose }: ProposalsDialogProps) {
           <p className="py-8 text-center text-sm text-muted-foreground">No changes are waiting for you.</p>
         ) : (
           <ul className="space-y-3">
-            {proposals.map((proposal) => (
-              <li key={proposal.id} className="space-y-3 rounded-lg border border-border p-4">
+            {groupProposals(proposals).map((group) => group.batch ? (
+              <li key={group.batch} className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3" aria-label={`${group.items.length} changes from one request`}>
                 <div className="flex flex-wrap items-center gap-2">
-                  {bulkable.length > 1 && proposal.kind !== 'delete' && (
-                    <input type="checkbox" aria-label={`Select ${proposal.title}`} checked={selected.has(proposal.id)} disabled={working} onChange={() => toggle(proposal.id)} />
-                  )}
-                  <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', KIND[proposal.kind].tone)}>{KIND[proposal.kind].label}</span>
-                  <span className="min-w-0 break-words text-base font-medium text-foreground">{proposal.title}</span>
-                  <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                    <Robot size={12} /> {proposal.proposedBy} · {formatDistanceToNow(parseISO(proposal.createdAt), { addSuffix: true })} · expires in {formatDistanceToNow(parseISO(proposal.expiresAt))}
-                    {proposal.scope === 'team' && <span className="ml-1 rounded bg-secondary px-1 uppercase">Team</span>}
+                  <span className="text-sm font-medium text-foreground">{group.items.length} changes from one request</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Robot size={12} /> {displayActor(group.items[0].proposedBy)} · {formatDistanceToNow(parseISO(group.items[0].createdAt), { addSuffix: true })}</span>
+                  <span className="ml-auto flex gap-2">
+                    <Button variant="ghost" size="sm" onClick={() => toggleOpen(group.batch!)}>{openBatches.has(group.batch) ? 'Hide details' : 'Show details'}</Button>
+                    <Button variant="ghost" size="sm" disabled={working} onClick={() => void rejectMany(group.items)}>Reject these {group.items.length}</Button>
+                    {(() => { const applicable = group.items.filter((p) => p.kind !== 'delete'); return applicable.length > 0 && <Button size="sm" disabled={working} title={applicable.length < group.items.length ? 'Deletes are left for you to confirm one by one' : undefined} onClick={() => void applyMany(applicable)}><Check size={13} /> Apply {applicable.length === group.items.length ? `these ${applicable.length}` : `${applicable.length} (not the deletes)`}</Button>; })()}
                   </span>
                 </div>
-
-                <p className="text-[11px] text-muted-foreground">In {projectOf(proposal)}</p>
-
-                <Changes proposal={proposal} />
-
-                {confirmingDelete === proposal.id ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-md bg-tone-red/10 px-3 py-2 text-xs">
-                    <span className="flex-1 text-foreground">This moves “{proposal.title}” to the project’s .archive folder. Delete it?</span>
-                    <Button variant="ghost" size="sm" onClick={() => setConfirmingDelete(null)}>Keep it</Button>
-                    <Button variant="destructive" size="sm" disabled={working} onClick={() => void apply(proposal)}>Archive task</Button>
-                  </div>
+                {openBatches.has(group.batch) ? (
+                  <ul className="space-y-3">{group.items.map((proposal) => renderOne(proposal))}</ul>
                 ) : (
-                  <div className="flex justify-end gap-2">
-                    <Button variant="ghost" size="sm" disabled={working} onClick={() => void window.appAPI.tasks.reject(proposal.id)}>Reject</Button>
-                    {proposal.kind === 'delete' ? (
-                      <Button variant="destructive" size="sm" onClick={() => setConfirmingDelete(proposal.id)}>Review delete…</Button>
-                    ) : (
-                      <Button size="sm" disabled={working} onClick={() => void apply(proposal)}><Check size={13} /> Apply</Button>
-                    )}
-                  </div>
+                  <ul className="space-y-0.5 text-xs text-muted-foreground">
+                    {group.items.map((p) => <li key={p.id} className="truncate"><span className={cn('mr-1.5 rounded px-1 text-[9px] font-semibold uppercase', KIND[p.kind].tone)}>{KIND[p.kind].label}</span><span className="text-foreground">{p.title}</span>{p.summary && p.summary !== p.title ? <span> · {p.summary}</span> : null}</li>)}
+                  </ul>
                 )}
               </li>
-            ))}
+            ) : renderOne(group.items[0]))}
           </ul>
         )}
       </DialogContent>
