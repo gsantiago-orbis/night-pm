@@ -21,6 +21,8 @@ import type {
 } from '../../shared/tasks';
 import { mergeVersions, type TaskConflict, type Picks } from '../../shared/conflict';
 import { isSafeExternalUrl } from '../../shared/url';
+import { inboxEventsFor, recipientKey, rosterOf } from '../../shared/inbox';
+import { deliverAll, inboxRootFor, markRead } from '../inbox/inbox-store';
 import { DATE_PATTERN, parseTaskFile, serializeTask, validateTaskInput, type TaskInput } from './task-file';
 import {
   archiveTaskFile,
@@ -52,6 +54,8 @@ import {
 
 const PROPOSAL_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_PENDING = 200;
+/** Most tasks one bulk call may propose. */
+export const MAX_BATCH = 100;
 const BODY_PREVIEW = 4000;
 
 export interface ServiceDeps {
@@ -62,6 +66,21 @@ export interface ServiceDeps {
   now: () => Date;
   /** Keeps pending proposals and recent outcomes across restarts. Must not throw. */
   store?: { load: () => unknown; save: (data: unknown) => void };
+  /** Mentions and new links go to people's inboxes. Absent = no inbox (for example in tests that do not need it). */
+  inbox?: InboxDeps;
+  /** The user's names from Settings ("My name"), comma-separated. The first one is the default "created by" of a new task. */
+  me?: () => string;
+}
+
+export interface InboxDeps {
+  /** This device's id, for the files it writes. */
+  device: () => string;
+  /** The user's names from Settings ("My name"), comma-separated. The first one is who acts on a save from the board. */
+  me: () => string;
+  /** Called after events were delivered, so the app can refresh its inbox. */
+  delivered?: () => void;
+  /** Called when delivery failed. Never stops the save. */
+  failed?: (message: string) => void;
 }
 
 const MAX_HISTORY = 50;
@@ -76,6 +95,16 @@ interface Stored {
 }
 
 export type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
+
+/** One entry of a bulk call that could not be proposed. `index` is its position in the list (from 0). */
+export interface BatchError {
+  index: number;
+  id?: string;
+  title?: string;
+  error: string;
+}
+
+export type BatchResult = { ok: true; proposals: Proposal[] } | { ok: false; error: string; errors: BatchError[] };
 const fail = (error: string) => ({ ok: false as const, error });
 
 export interface TaskPatch extends TaskInput {
@@ -108,6 +137,7 @@ export function diffTasks(before: Task | null, after: Task | null, titleOf: (id:
   add('Title', a?.title ?? '', b?.title ?? '');
   add('Status', a?.status ?? '', b?.status ?? '');
   add('Assignee', a?.assignee ?? '', b?.assignee ?? '');
+  add('Created by', a?.createdBy ?? '', b?.createdBy ?? '');
   add('Due', a?.due ?? '', b?.due ?? '');
   add('Reminder', a?.remind ?? '', b?.remind ?? '');
   add('Repeats', a?.repeat ?? '', b?.repeat ?? '');
@@ -263,7 +293,8 @@ export class TaskService {
     const dir = dirFor(dirs, scope);
     if (!dir) return fail(scope === 'team' ? 'No team task folder is configured. Set one in Settings.' : 'No project is open.');
     if (!input.title?.trim()) return fail('A title is required.');
-    const task = buildTask(scope, input, this.stamp());
+    // An agent proposes, but the person who asked for the task is its creator: the user, unless the agent names someone.
+    const task = buildTask(scope, input, this.stamp(), this.myself());
     const id = task.id;
     const invalid = await this.validate(dirs, id, null, input);
     if (invalid) return fail(invalid);
@@ -313,6 +344,80 @@ export class TaskService {
         proposal: { kind: 'delete', scope: before.scope, taskId: id, file: before.file, title: before.title, summary: `Delete task "${before.title}"`, changes: diffTasks(before, null, titleOf), proposedBy },
       }),
     );
+  }
+
+  // ── proposing many at once (never writes) ─────────────
+
+  /**
+   * Queue one proposal per task in a single call, all or nothing: every entry is checked first, and if any
+   * fails nothing is queued and every problem is reported. Each task still gets its own proposal, so the user
+   * can apply or reject them one by one, and each apply still re-reads its own file.
+   */
+  async proposeCreateMany(dirs: TaskDirs, items: Array<{ scope?: TaskScope; input: TaskInput }>, proposedBy: string): Promise<BatchResult> {
+    const shape = this.batchShape(items.length);
+    if (shape) return { ok: false, error: shape, errors: [] };
+    const titleOf = await this.titles(dirs);
+    const prepared: Array<Omit<Stored, 'proposal'> & { proposal: Omit<Proposal, 'id' | 'createdAt' | 'expiresAt'> }> = [];
+    const errors: BatchError[] = [];
+    for (const [index, item] of items.entries()) {
+      const scope = item.scope ?? 'project';
+      const dir = dirFor(dirs, scope);
+      if (!dir) { errors.push({ index, error: scope === 'team' ? 'No team task folder is configured.' : 'No project is open.' }); continue; }
+      if (!item.input.title?.trim()) { errors.push({ index, error: 'A title is required.' }); continue; }
+      const task = buildTask(scope, item.input, this.stamp(), this.myself());
+      const invalid = await this.validate(dirs, task.id, null, item.input);
+      if (invalid) { errors.push({ index, title: item.input.title, error: invalid }); continue; }
+      prepared.push({ dir, baseHash: null, before: null, after: task, proposal: { kind: 'create', scope, taskId: task.id, file: task.file, title: task.title, summary: `Create task "${task.title}"`, changes: diffTasks(null, task, titleOf), proposedBy } });
+    }
+    return this.registerAll(prepared, errors);
+  }
+
+  /** Changes to many existing tasks in one call; see proposeCreateMany. A task may appear only once, and not while it already has a proposal waiting. */
+  async proposeUpdateMany(dirs: TaskDirs, items: Array<{ id: string; scope?: TaskScope; patch: TaskPatch }>, proposedBy: string): Promise<BatchResult> {
+    const shape = this.batchShape(items.length);
+    if (shape) return { ok: false, error: shape, errors: [] };
+    this.sweep();
+    const waiting = new Map([...this.pending.values()].filter((s) => s.proposal.taskId).map((s) => [s.proposal.taskId as string, s.proposal.id]));
+    const titleOf = await this.titles(dirs);
+    const seen = new Set<string>();
+    const prepared: Array<Omit<Stored, 'proposal'> & { proposal: Omit<Proposal, 'id' | 'createdAt' | 'expiresAt'> }> = [];
+    const errors: BatchError[] = [];
+    for (const [index, item] of items.entries()) {
+      const fault = (error: string, title?: string) => errors.push({ index, id: item.id, ...(title ? { title } : {}), error });
+      if (seen.has(item.id)) { fault('This task is in the list twice. Put all of its changes in one entry.'); continue; }
+      seen.add(item.id);
+      const located = await this.locate(dirs, item.id, item.scope);
+      if (!located.ok) { fault(located.error); continue; }
+      const { task: before, dir, raw } = located.found;
+      // A second proposal on the same file would go stale the moment the first is applied.
+      const other = waiting.get(before.id);
+      if (other) { fault(`A proposal for this task is already waiting (${other}). Apply or reject it first.`, before.title); continue; }
+      const invalid = await this.validate(dirs, before.id, before, item.patch);
+      if (invalid) { fault(invalid, before.title); continue; }
+      const after = applyPatch(before, item.patch, this.stamp());
+      const changes = diffTasks(before, after, titleOf);
+      if (changes.length === 0) { fault('No changes: the task already has these values.', before.title); continue; }
+      prepared.push({ dir, baseHash: hashContent(raw), before, after, proposal: { kind: 'update', scope: before.scope, taskId: before.id, file: before.file, title: after.title, summary: `Update "${before.title}": ${changes.map((c) => c.field.toLowerCase()).join(', ')}`, changes, proposedBy } });
+    }
+    return this.registerAll(prepared, errors);
+  }
+
+  private batchShape(count: number): string | null {
+    if (count === 0) return 'The list is empty.';
+    if (count > MAX_BATCH) return `At most ${MAX_BATCH} tasks per call; this list has ${count}. Split it.`;
+    this.sweep();
+    if (this.pending.size + count > MAX_PENDING) return `Only ${MAX_PENDING - this.pending.size} more proposals can wait (the limit is ${MAX_PENDING}). Apply or reject some first, or send fewer.`;
+    return null;
+  }
+
+  private registerAll(prepared: Array<Omit<Stored, 'proposal'> & { proposal: Omit<Proposal, 'id' | 'createdAt' | 'expiresAt'> }>, errors: BatchError[]): BatchResult {
+    if (errors.length > 0) return { ok: false, error: `${errors.length} of ${prepared.length + errors.length} entries have a problem. Nothing was queued.`, errors };
+    try {
+      const batch = prepared.length > 1 ? `b-${randomUUID().slice(0, 8)}` : undefined;
+      return { ok: true, proposals: prepared.map((p) => this.register(batch ? { ...p, proposal: { ...p.proposal, batch } } : p)) };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not create the proposals.', errors: [] };
+    }
   }
 
   private wrap(make: () => Proposal): Result<{ proposal: Proposal }> {
@@ -400,6 +505,7 @@ export class TaskService {
     this.pending.delete(proposalId);
     this.record(proposal, 'applied');
     this.changed();
+    if (proposal.kind !== 'delete' && after) await this.toInbox(dir, proposal.scope, stored.before, after, proposal.proposedBy, { approvedByMe: true });
     const message = commitMessage(proposal);
     const commit = await this.deps.commit(target, message.subject, message.body);
     if (spawned) await this.deps.commit(taskPath(dir, spawned.file), `tasks: schedule next "${spawned.title}"`, `Created because "${spawned.title}" repeats ${spawned.repeat}.`);
@@ -446,6 +552,42 @@ export class TaskService {
     });
     await writeNewFile(taskPath(dir, next.file), serializeTask(next));
     return next;
+  }
+
+  // ── inbox ───────────────────────────────────────────────
+
+  /** The first name in Settings ("My name"): who acts when the user saves from the board. */
+  private myself(): string {
+    return firstName(this.deps.me?.() ?? this.deps.inbox?.me() ?? '');
+  }
+
+  /**
+   * Tell people about a change that was just written: mentions in new comments and notes, and links added to
+   * their tasks. Runs after the task file is saved and never fails the save; a problem is only reported.
+   */
+  private async toInbox(dir: string, scope: TaskScope, before: Task | null, after: Task, actor: string, opts: { approvedByMe?: boolean } = {}): Promise<void> {
+    const inbox = this.deps.inbox;
+    if (!inbox) return;
+    try {
+      const me = (inbox.me() ?? '').split(/[,;\n]/).map((n) => n.trim()).filter(Boolean);
+      const roster = rosterOf((await listTasksIn(dir, scope)).tasks, me);
+      const drafts = inboxEventsFor(before, after, { roster, actor, at: after.updated || this.stamp() });
+      if (drafts.length === 0) return;
+      const root = inboxRootFor(dir, scope);
+      const { created, delivered, errors } = await deliverAll(root, drafts, inbox.device());
+      if (errors.length) inbox.failed?.(`Could not deliver ${errors.length} inbox item(s): ${errors[0]}`);
+      // The user just reviewed this change in the Proposals dialog: what it tells them arrives already read.
+      // A mention is still a request for their attention, so it stays unread.
+      if (opts.approvedByMe) {
+        const mine = new Set(me.map(recipientKey));
+        for (const { id, draft } of delivered) {
+          if (draft.kind !== 'mention' && mine.has(recipientKey(draft.recipient))) await markRead(root, draft.recipient, [id], inbox.device());
+        }
+      }
+      if (created > 0) inbox.delivered?.();
+    } catch (err) {
+      inbox.failed?.(err instanceof Error ? err.message : 'Could not update the inbox.');
+    }
   }
 
   // ── sync conflicts ──────────────────────────────────────
@@ -543,11 +685,12 @@ export class TaskService {
         const dir = dirFor(dirs, scope);
         if (!dir) return fail(scope === 'team' ? 'No team task folder is configured. Set one in Settings.' : 'No project is open.');
         if (!fields.title?.trim()) return fail('A title is required.');
-        const task = buildTask(scope, fields, this.stamp());
+        const task = buildTask(scope, fields, this.stamp(), this.myself());
         const invalid = await this.validate(dirs, task.id, null, fields);
         if (invalid) return fail(invalid);
         const content = serializeTask(task);
         await writeNewFile(taskPath(dir, task.file), content);
+        await this.toInbox(dir, scope, null, task, this.myself());
         return { ok: true, task: { ...task, hash: hashContent(content) } };
       }
       const located = await this.locate(dirs, id, scope);
@@ -559,6 +702,7 @@ export class TaskService {
       const after = applyPatch(before, fields, this.stamp());
       const content = serializeTask(after);
       await replaceFile(taskPath(dir, before.file), content);
+      await this.toInbox(dir, before.scope, before, after, this.myself());
       const spawned = before.status !== 'done' && after.status === 'done' ? await this.spawnNext(dir, after).catch(() => null) : null;
       return { ok: true, task: { ...after, hash: hashContent(content) }, ...(spawned ? { next: { title: spawned.title, due: spawned.due } } : {}) };
     } catch (err) {
@@ -603,7 +747,12 @@ export class TaskService {
 }
 
 /** A brand-new task from user- or agent-supplied fields (already validated, title present). */
-function buildTask(scope: TaskScope, input: TaskInput, now: string): Task {
+/** The first of the comma-separated names in "My name". */
+export function firstName(me: string): string {
+  return me.split(/[,;\n]/)[0]?.trim() ?? '';
+}
+
+function buildTask(scope: TaskScope, input: TaskInput, now: string, defaultCreator = ''): Task {
   const id = newTaskId();
   const title = (input.title ?? '').trim();
   const status = (input.status as Task['status']) ?? 'todo';
@@ -612,6 +761,7 @@ function buildTask(scope: TaskScope, input: TaskInput, now: string): Task {
     title,
     status,
     assignee: input.assignee?.trim() ?? '',
+    createdBy: input.createdBy?.trim() || defaultCreator,
     due: input.due ?? '',
     remind: input.remind ?? '',
     priority: (input.priority as Task['priority']) ?? '',
@@ -648,6 +798,7 @@ export function applyPatch(task: Task, patch: TaskPatch, updated: string): Task 
   if (patch.title !== undefined) next.title = patch.title.trim();
   if (patch.status !== undefined) next.status = patch.status as Task['status'];
   if (patch.assignee !== undefined) next.assignee = patch.assignee.trim();
+  if (patch.createdBy !== undefined) next.createdBy = patch.createdBy.trim();
   if (patch.due !== undefined) next.due = patch.due;
   if (patch.remind !== undefined) next.remind = patch.remind;
   if (patch.repeat !== undefined) next.repeat = patch.repeat as Task['repeat'];

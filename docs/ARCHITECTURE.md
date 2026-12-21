@@ -227,6 +227,35 @@ The sidebar registers a recursive directory watcher on each root path via `fs.wa
 
 Each expanded `FileTreeItem` wraps the parent's `onRefresh` callback so that it re-reads its own children before propagating the refresh upward. This ensures renames, deletions, and creations inside nested folders are immediately reflected without collapsing the tree.
 
+## Inbox
+
+The inbox tells each person about task changes that concern them: an `@mention` in a comment or the notes, a task assigned to them, a comment on a task they are assigned to or created, and a link added to a task assigned to them. It is files, like everything else, and it lives next to the tasks so it travels through the same synced folder:
+
+```
+<project>/.inbox/                       (team tasks: <team folder>/.inbox/)
+  hanat-samatar/                        one folder per person (recipientKey of their name)
+    tmp/<id>.<device>.<pid>.<rand>      being written; never read; removed after a day if abandoned
+    items/<id>.json                     one event; complete the moment it appears; never changed again
+    read/<id>~<device>                  empty marker: that device marked the event read
+    archived/<id>~<device>              empty marker: that device archived the event (archived also counts as read)
+```
+
+**Who writes events.** The app that writes a task change: `userSave` (the board) and `apply` (an approved proposal) compare the task before and after (`inboxEventsFor` in `src/shared/inbox.ts`). A new comment that names `@Hanat Samatar`, or notes that newly name her, give her a `mention`. A new or changed assignee gets `assigned`. A new comment gives the assignee and the creator (`createdBy`) a `comment`, unless it already mentions them. A link that was not on the task before gives the assignee a `link`. Nobody is told about their own change. When the user applies a proposal, items it creates for the user arrive already read, because they just reviewed that change; a mention of the user stays unread. Names with spaces are matched against the people the board knows (assignees, comment authors and "My name"); anything else after `@` is kept as a handle. Delivery happens after the task file is written and never fails the save.
+
+**Why one file per event, and not a list.** Mentions are written by many people at once, on different computers, through OneDrive or SharePoint sync. A shared file (`inbox.json`, or a log everyone appends to) breaks in every one of those cases: two appends on two computers become a sync "conflicted copy" and one of them is lost; a lock file does not travel through sync; and SQLite's own documentation says WAL mode does not work on a network or synced filesystem. The Maildir layout above needs no lock at all, because no file is ever written by two writers:
+
+- Delivery writes and flushes a uniquely named file in `tmp/`, then renames it into `items/`. A rename inside one folder tree is atomic, so a reader sees no file or the whole file. Readers list `items/` only.
+- An event's id is a hash of its content (what, for whom, which task, when, which words or link), and the file holds nothing else: no delivery time, no device. Two devices delivering the same event write byte-identical files under the same name, so a retry is harmless and a sync client has nothing to conflict on.
+- Two different events are two different files, even in the same millisecond. There is no counter and no shared index to race on.
+- Read state is one empty marker per event per device, created with `O_EXCL`. A device only ever creates its own markers, and an event is read when any of the person's devices has a marker. "Mark unread" removes the markers. The device id is kept in the app's own data folder (`inbox-device-id`), never in a synced one.
+- Files that are not valid events (a sync client's `name (1).json`, a hand edit, a file still arriving) are skipped, never an error.
+
+**Reading.** `inbox:list` lists the folders of the user's own names ("My name" in Settings, comma-separated) in the project and team inboxes. The app watches those `items/` and `read/` folders, so an event from a teammate's computer, or read state from the user's other computer, shows up as soon as sync brings it. The sidebar's **Inbox** entry (⌘⇧M / Ctrl+Shift+M) and the board's Inbox button show the unread count. The inbox can be filtered by kind, grouped by task, and archived; opening an item scrolls to and highlights the comment it is about.
+
+**Notifications.** The main process (`src/main/inbox/notifier.ts`) shows a desktop notification for new unread, unarchived items while the window is not focused; several new items share one notification. The ids already seen are kept in the app's data folder (`inbox-seen.json`). The first time an inbox folder is seen (a new project, a new team folder), what is already in it is taken in silently, so switching projects never replays old items. Agents can read an inbox with the `inbox_list` MCP tool; there is no tool to mark anything read.
+
+**Housekeeping.** Abandoned files in `tmp/` older than a day are removed at start and every six hours. Events are not expired: each is a few hundred bytes. Archive an old person's folder by hand if it ever matters.
+
 ## IPC Channels
 
 All AI channels use the `ai:` prefix. Filesystem uses `fs:`. Settings use `settings:`.

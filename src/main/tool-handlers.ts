@@ -16,6 +16,7 @@ import { resolveTaskDirs, taskService } from './tasks';
 import { buildStandupSections } from '../shared/standup';
 import type { TaskDirs } from './tasks/task-store';
 import { taskTools } from './tasks/mcp-tools';
+import { inboxTools } from './inbox/mcp-tools';
 import { isSafeExternalUrl } from '../shared/url';
 
 /** Single return format for all tools; used by both mcp-http and mcp-tools. */
@@ -695,6 +696,7 @@ const todoLinkSchema = z.object({ url: z.string().describe('http, https or mailt
 
 const toolsImpl = {
   ...taskTools,
+  ...inboxTools,
   calendar_list_events: {
     description: 'List all calendar events',
     schema: {},

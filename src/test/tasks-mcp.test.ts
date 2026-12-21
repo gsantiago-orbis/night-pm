@@ -32,11 +32,11 @@ const writeTask = (dir: string, name: string, front: string, body = '') => fs.wr
 describe('the tool list is the guardrail', () => {
   it('offers read tools and propose tools, and nothing that could write a task', () => {
     const names = Object.keys(tools).filter((n) => n.startsWith('task_'));
-    expect(names.sort()).toEqual(['task_get', 'task_list', 'task_list_proposals', 'task_members', 'task_propose_create', 'task_propose_delete', 'task_propose_update', 'task_report']);
+    expect(names.sort()).toEqual(['task_get', 'task_list', 'task_list_proposals', 'task_members', 'task_propose_create', 'task_propose_create_many', 'task_propose_delete', 'task_propose_update', 'task_propose_update_many', 'task_report']);
     for (const name of Object.keys(tools)) expect(name).not.toMatch(/apply|approve|confirm|commit|task_(create|update|delete|add|write|set)/);
   });
   it('every propose tool says plainly that nothing changes until the user applies it', () => {
-    for (const name of ['task_propose_create', 'task_propose_update', 'task_propose_delete']) expect(tools[name].description).toMatch(/must (review|approve)|user must/i);
+    for (const name of ['task_propose_create', 'task_propose_update', 'task_propose_delete', 'task_propose_create_many', 'task_propose_update_many']) expect(tools[name].description).toMatch(/must (review|approve)|user must/i);
   });
 });
 
@@ -214,5 +214,62 @@ describe('task_report', () => {
     expect(r.text).toContain('(14 days)');
     expect(await tree()).toEqual(before);
     expect(taskService.listProposals()).toEqual([]);
+  });
+});
+
+describe('bulk proposals', () => {
+  const dir = () => path.join(project, 'tasks');
+  beforeEach(async () => {
+    for (const n of ['A', 'B', 'C']) await writeTask(dir(), `${n.toLowerCase()}.md`, `id: ${n}\ntitle: Task ${n}\nstatus: todo`);
+  });
+
+  it('one call creates one proposal per task, with common fields, and writes nothing', async () => {
+    const r = await call('task_propose_create_many', { common: { assignee: 'Hanat Samatar', tags: ['tb2'] }, tasks: [{ title: 'One' }, { title: 'Two', assignee: 'Chris McKinney' }, { title: 'Three', scope: 'team' }] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toMatch(/^3 proposals created\./);
+    const pending = taskService.listProposals();
+    expect(pending.map((p) => [p.kind, p.title, p.scope])).toEqual([['create', 'One', 'project'], ['create', 'Two', 'project'], ['create', 'Three', 'team']]);
+    expect(pending.map((p) => p.changes.find((c) => c.field === 'Assignee')?.to)).toEqual(['Hanat Samatar', 'Chris McKinney', 'Hanat Samatar']);
+    expect(await tree()).toEqual({ project: ['a.md', 'b.md', 'c.md'], team: [] });
+  });
+
+  it('one call updates many tasks with a common change, each its own proposal', async () => {
+    const r = await call('task_propose_update_many', { common: { createdBy: 'Gabriel S Santiago' }, updates: [{ id: 'A' }, { id: 'B', status: 'doing' }, { id: 'C' }] });
+    expect(r.isError).toBe(false);
+    const pending = taskService.listProposals();
+    expect(pending).toHaveLength(3);
+    expect(pending.every((p) => p.changes.some((c) => c.field === 'Created by' && c.to === 'Gabriel S Santiago'))).toBe(true);
+    expect(pending.find((p) => p.taskId === 'B')?.changes.map((c) => c.field)).toEqual(['Status', 'Created by']);
+    for (const p of pending) expect((await taskService.apply(p.id)).ok).toBe(true);
+    expect(await fs.readFile(path.join(dir(), 'b.md'), 'utf-8')).toMatch(/status: doing[\s\S]*createdBy: Gabriel S Santiago/);
+  });
+
+  it('is all or nothing, and lists every problem with its position', async () => {
+    const r = await call('task_propose_update_many', { updates: [{ id: 'A', status: 'doing' }, { id: 'NOPE', status: 'doing' }, { id: 'B', due: 'tomorrow' }, { id: 'A', priority: 'high' }] });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/3 of 4 entries have a problem\. Nothing was queued\./);
+    expect(r.text).toMatch(/#1 NOPE: No task with id/);
+    expect(r.text).toMatch(/#2 B \("Task B"\): Due date/);
+    expect(r.text).toMatch(/#3 A: This task is in the list twice/);
+    expect(taskService.listProposals()).toEqual([]);
+    const c = await call('task_propose_create_many', { tasks: [{ title: 'Fine' }, { title: '  ' }] });
+    expect(c.isError).toBe(true);
+    expect(taskService.listProposals()).toEqual([]);
+  });
+
+  it('refuses a task that already has a proposal waiting, so nothing goes stale', async () => {
+    await call('task_propose_update', { id: 'A', status: 'doing' });
+    const r = await call('task_propose_update_many', { common: { priority: 'high' }, updates: [{ id: 'A' }, { id: 'B' }] });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/#0 A \("Task A"\): A proposal for this task is already waiting/);
+    expect(taskService.listProposals()).toHaveLength(1);
+  });
+
+  it('has limits: at least one entry and at most 100', async () => {
+    expect((await call('task_propose_update_many', { updates: [] })).isError).toBe(true);
+    const many = Array.from({ length: 101 }, (_, i) => ({ title: `T${i}` }));
+    const r = await call('task_propose_create_many', { tasks: many });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/At most 100/);
   });
 });

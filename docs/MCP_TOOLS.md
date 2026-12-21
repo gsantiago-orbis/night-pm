@@ -154,6 +154,18 @@ Read the project's `info.md` file for context.
 
 **Output**: The contents of `info.md`, or "No project info available." if the file doesn't exist.
 
+## Inbox Tools
+
+### `inbox_list`
+
+One person's inbox: where they were `@mentioned` in task comments or notes, and links added to tasks assigned to them, from the project and team folders, newest first. Read-only; read state is set by the person in the app.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `person` | string | The person as written in tasks (for example their assignee name). Several spellings comma-separated. |
+| `unreadOnly` | boolean | Only items no device of theirs has marked read. |
+| `limit` | number | At most this many items (default 50, max 500). |
+
 ## Using with External Apps
 
 FalconPM automatically starts an MCP server on `http://127.0.0.1:7877/sse` when the app launches. Any MCP-compatible tool can connect via SSE. Check **Settings > MCP Server** for the actual URL and ready-to-copy configs.

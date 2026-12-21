@@ -111,6 +111,18 @@ contextBridge.exposeInMainWorld("appAPI", {
       return () => { ipcRenderer.removeListener("tasks:open", handler); };
     },
   },
+  inbox: {
+    list: () => ipcRenderer.invoke("inbox:list"),
+    markRead: (refs: unknown) => ipcRenderer.invoke("inbox:markRead", refs),
+    markUnread: (refs: unknown) => ipcRenderer.invoke("inbox:markUnread", refs),
+    archive: (refs: unknown) => ipcRenderer.invoke("inbox:archive", refs),
+    unarchive: (refs: unknown) => ipcRenderer.invoke("inbox:unarchive", refs),
+    onChanged: (callback: () => void) => {
+      const handler = () => callback();
+      ipcRenderer.on("inbox:changed", handler);
+      return () => { ipcRenderer.removeListener("inbox:changed", handler); };
+    },
+  },
   shell: {
     showItemInFolder: (filePath: string) => ipcRenderer.invoke("shell:showItemInFolder", filePath),
     openPath: (filePath: string) => ipcRenderer.invoke("shell:openPath", filePath),

@@ -11,6 +11,8 @@ import { startConversation, sendFollowup, stopConversation, listSessions, getAct
 import { getSetting, loadSettings, saveSettings } from './main/settings';
 import { configureTaskService, resolveTaskDirs, taskService } from './main/tasks';
 import { registerTaskIpc } from './main/tasks/ipc';
+import { broadcastInbox, listMyInboxByRoot, loadDeviceId, onInboxChanged, registerInboxIpc } from './main/inbox/ipc';
+import { createInboxNotifier, type SeenState } from './main/inbox/notifier';
 import { createReminderChecker } from './main/tasks/reminders';
 import * as nodePath from 'node:path';
 import { detectProviders } from './main/detect-providers';
@@ -70,8 +72,16 @@ app.on('ready', () => {
 
   registerIpcHandlers();
   const proposalsFile = nodePath.join(app.getPath('userData'), 'task-proposals.json');
+  const inboxDevice = loadDeviceId(app.getPath('userData'));
   configureTaskService({
     trash: (filePath) => shell.trashItem(filePath),
+    me: () => getSetting('myName') ?? '',
+    inbox: {
+      device: () => inboxDevice,
+      me: () => getSetting('myName') ?? '',
+      delivered: broadcastInbox,
+      failed: (message) => console.error('[inbox]', message),
+    },
     store: {
       load: () => {
         try {
@@ -84,6 +94,7 @@ app.on('ready', () => {
     },
   });
   registerTaskIpc(() => resolveTaskDirs(activeProjectPath, getSetting('teamTasksFolder')));
+  registerInboxIpc(() => resolveTaskDirs(activeProjectPath, getSetting('teamTasksFolder')), () => getSetting('myName') ?? '', () => inboxDevice);
   registerWindowIpc();
   registerShortcuts();
   const hidden = startedHidden(process.argv, app.getLoginItemSettings().wasOpenedAtLogin && getSetting('runInBackground'));
@@ -91,6 +102,7 @@ app.on('ready', () => {
   applyBackgroundSetting();
   startReminders();
   startProposalNotifications();
+  startInboxNotifications();
 
   const settings = await loadSettings();
   // A saved selection that is no longer a project is forgotten, and cleared from the settings.
@@ -323,6 +335,56 @@ function startProposalNotifications() {
       n.show();
     }, 4_000);
   });
+}
+
+/**
+ * A desktop notification when something new lands in the user's inbox: a mention, an assignment, a comment on
+ * their task or a link, including ones that arrive through the synced folder while the app is in the background.
+ * Checked whenever an inbox folder changes and once a minute; clicking opens the inbox.
+ */
+function startInboxNotifications() {
+  const file = nodePath.join(app.getPath('userData'), 'inbox-seen.json');
+  const notifier = createInboxNotifier({
+    list: () => listMyInboxByRoot(resolveTaskDirs(activeProjectPath, getSetting('teamTasksFolder')), getSetting('myName') ?? ''),
+    load: () => {
+      try {
+        const data = JSON.parse(fs.readFileSync(file, 'utf-8')) as Partial<SeenState>;
+        return { roots: Array.isArray(data.roots) ? data.roots.filter((r) => typeof r === 'string') : [], ids: Array.isArray(data.ids) ? data.ids.filter((i) => typeof i === 'string') : [] };
+      } catch {
+        return null;
+      }
+    },
+    save: (state) => {
+      try {
+        fs.writeFileSync(file, JSON.stringify(state), 'utf-8');
+      } catch {
+        // Not remembering only means an item may be announced again.
+      }
+    },
+    focused: () => getMainWindow()?.isFocused() ?? false,
+    notify: (title, body) => {
+      if (!Notification.isSupported()) return;
+      const n = new Notification({ title, body });
+      n.on('click', () => {
+        const target = getMainWindow() ?? createMainWindow();
+        if (target.isMinimized()) target.restore();
+        target.show();
+        target.focus();
+        target.webContents.send('tasks:open', 'inbox');
+      });
+      n.show();
+    },
+  });
+  // Items that arrive together share one notification.
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const soon = () => {
+    if (timer) return;
+    timer = setTimeout(() => { timer = null; void notifier.check(); }, 2_000);
+  };
+  onInboxChanged(soon);
+  taskService.onProposalsChanged(soon);
+  setTimeout(soon, 5_000);
+  setInterval(soon, 60_000);
 }
 
 /** Desktop reminders for the user's own tasks: checked every minute and again whenever the board changes. */
