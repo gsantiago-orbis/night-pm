@@ -7,7 +7,7 @@ import type { Task, TaskComment, TaskLink, TaskScope } from './tasks';
  */
 
 export type ConflictKey =
-  | 'title' | 'status' | 'assignee' | 'priority' | 'due' | 'remind' | 'repeat' | 'parent'
+  | 'title' | 'status' | 'assignee' | 'createdBy' | 'priority' | 'due' | 'remind' | 'repeat' | 'parent'
   | 'tags' | 'blockedBy' | 'links' | 'body' | 'comments';
 
 export type FieldKind = 'scalar' | 'list' | 'text';
@@ -16,6 +16,7 @@ export const CONFLICT_FIELDS: ReadonlyArray<{ key: ConflictKey; label: string; k
   { key: 'title', label: 'Title', kind: 'scalar' },
   { key: 'status', label: 'Status', kind: 'scalar' },
   { key: 'assignee', label: 'Assignee', kind: 'scalar' },
+  { key: 'createdBy', label: 'Created by', kind: 'scalar' },
   { key: 'priority', label: 'Priority', kind: 'scalar' },
   { key: 'due', label: 'Due date', kind: 'scalar' },
   { key: 'remind', label: 'Reminder', kind: 'scalar' },

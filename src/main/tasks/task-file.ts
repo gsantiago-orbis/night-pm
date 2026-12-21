@@ -33,7 +33,7 @@ import {
 const FRONT_MATTER = /^﻿?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
 /** CORE keeps `2026-01-05` a string; the default schema would turn it into a Date. */
 const SCHEMA = yaml.CORE_SCHEMA;
-const KNOWN = ['id', 'title', 'status', 'assignee', 'due', 'remind', 'priority', 'repeat', 'tags', 'parent', 'blockedBy', 'links', 'rank', 'completed', 'comments', 'created', 'updated'];
+const KNOWN = ['id', 'title', 'status', 'assignee', 'createdBy', 'due', 'remind', 'priority', 'repeat', 'tags', 'parent', 'blockedBy', 'links', 'rank', 'completed', 'comments', 'created', 'updated'];
 
 const STATUS_ALIASES: Record<string, string> = {
   todo: 'todo', 'to do': 'todo', 'to-do': 'todo', created: 'todo', open: 'todo', new: 'todo', backlog: 'todo', pending: 'todo',
@@ -136,6 +136,7 @@ export function parseTaskFile(raw: string, file: string, scope: TaskScope): Pars
       title,
       status: normalizeStatus(data.status),
       assignee: asString(data.assignee),
+      createdBy: asString(data.createdBy),
       due: asString(data.due),
       remind: asString(data.remind),
       priority: normalizePriority(data.priority),
@@ -177,6 +178,7 @@ export function serializeTask(task: Task): string {
   if (task.rank !== null) front.rank = task.rank;
   if (task.completed) front.completed = task.completed;
   if (task.comments.length) front.comments = task.comments.map((c) => ({ at: c.at, by: c.by, text: c.text }));
+  if (task.createdBy) front.createdBy = task.createdBy;
   front.created = task.created;
   front.updated = task.updated;
   for (const [key, value] of Object.entries(task.extra)) if (!(key in front)) front[key] = value;
@@ -191,6 +193,8 @@ export interface TaskInput {
   title?: string;
   status?: string;
   assignee?: string;
+  /** Who created the task. Left out or empty on a new task = the user's "My name". */
+  createdBy?: string;
   due?: string;
   remind?: string;
   priority?: string;
@@ -216,6 +220,7 @@ export function validateTaskInput(input: TaskInput): string | null {
   if ((input.blockedBy ?? []).length > 50 || (input.blockedBy ?? []).some((id) => !id.trim() || id.length > 200 || /[\r\n,]/.test(id))) return 'blockedBy must be a list of up to 50 task ids.';
   if (input.rank !== undefined && input.rank !== null && !Number.isFinite(input.rank)) return 'Rank must be a number.';
   if (input.assignee !== undefined && (input.assignee.length > 120 || /[\r\n]/.test(input.assignee))) return 'Assignee must be a single line of at most 120 characters.';
+  if (input.createdBy !== undefined && (input.createdBy.length > 120 || /[\r\n]/.test(input.createdBy))) return 'Created by must be a single line of at most 120 characters.';
   for (const link of input.links ?? []) {
     if (!isSafeExternalUrl(link.url)) return `Link "${link.url}" is not allowed: only http, https and mailto links can be attached.`;
     if (link.title !== undefined && /[\r\n]/.test(link.title)) return 'A link title must be a single line.';

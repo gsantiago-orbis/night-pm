@@ -22,6 +22,7 @@ const fields = z
     title: z.string().max(300).optional(),
     status: z.string().max(20).optional(),
     assignee: z.string().max(120).optional(),
+    createdBy: z.string().max(120).optional(),
     due: z.string().max(40).optional(),
     priority: z.string().max(10).optional(),
     tags: z.array(z.string().max(60)).max(50).optional(),

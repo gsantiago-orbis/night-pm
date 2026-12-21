@@ -112,6 +112,8 @@ export interface Task {
   status: TaskStatus;
   /** Free text: a name, handle or e-mail. Empty means unassigned. */
   assignee: string;
+  /** The person who created the task (a name, like assignee). Defaults to "My name" from Settings, never to an agent. Empty for tasks made before this field existed. */
+  createdBy: string;
   /** `YYYY-MM-DD` (or a full ISO date-time), or ''. */
   due: string;
   priority: TaskPriority | '';
@@ -171,6 +173,8 @@ export interface Proposal {
   proposedBy: string;
   createdAt: string;
   expiresAt: string;
+  /** Set on proposals made together by one bulk call, so the app can show and apply them as a group. */
+  batch?: string;
 }
 
 /** What became of a proposal, so the agent that made it can learn from the answer. */
@@ -319,7 +323,7 @@ export function linkLabel(link: TaskLink): string {
 /** A complete task with sensible defaults; override what you need. The one place a Task is built from scratch. */
 export function blankTask(over: Partial<Task> = {}): Task {
   return {
-    id: '', title: '', status: 'todo', assignee: '', due: '', priority: '', tags: [], links: [], created: '', updated: '', body: '',
+    id: '', title: '', status: 'todo', assignee: '', createdBy: '', due: '', priority: '', tags: [], links: [], created: '', updated: '', body: '',
     file: '', scope: 'project', remind: '', parent: '', blockedBy: [], repeat: '', rank: null, completed: '', comments: [],
     extra: {}, hash: '', ...over,
   };
